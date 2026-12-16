@@ -15,7 +15,7 @@
 | Dark | user menu theme toggle or `document.documentElement.dataset.theme="dark"` | `after-dark.png` |
 | Mid width | viewport 1024x768 | `after-1024.png` (scroll/overflow check) |
 | Narrow | viewport 390x844 | `after-390.png` |
-| Scrolled | full page after scrolling 400px (sticky bars) | `after-scrolled.png` |
+| Scrolled | full page after scrolling 400px (sticky bars); must differ from its unscrolled twin | `after-scrolled.png` |
 | Error / loading | throttle or a failing call, only when the surface fetches | `after-loading.png` |
 | Role | a non-admin role (Loyalty Manager / Staff) when content is role-filtered | `after-<role>.png` |
 
@@ -32,6 +32,18 @@ Then `node scripts/fingerprint_diff.cjs docs/ui-program/baselines/<page-type>-14
 (and 1024). Page types: `form`, `list`, `report`, `workspace`, `settings`, `page`, `island-page`, `studio`.
 The first screen of a type to PASS (Opus-approved) becomes its baseline: copy its probe JSON there. Changing
 a baseline is a design decision (Opus) and re-checks every screen of that type.
+
+**Evidence protocol v2 (binding, RB-2).** (1) Capture every `before*` file and `git rev-parse HEAD` plus the dirty-file
+list (`meta.json`) BEFORE the first edit. (2) Commit, then capture `after*` from the committed, clean tree. (3) Required
+set per screen: 1440/1024/390 light, 1440 dark, 1440 scrolled-400, Admin + Loyalty Manager where content is role-filtered,
+`fingerprint-diff.txt`; any missing = REVISE on evidence alone. (4) Before probing set `window.__la_probe_route` to the
+requested route (slug `loyalty-member/view/report` or canonical `List/Loyalty Member/Report`) so a redirect or crash is
+caught; if the probe returns **HF-E0**, nothing else was measured: the page did not render (Server Error / Not permitted
+modal, `msgprint` on load, blank body, "not found", wrong route). Islands mount late: retry a blank-only HF-E0 after a
+few seconds, then treat it as a crash. Open every screenshot and say what you see. (5) Run
+`scripts/after_check.sh <evidence-dir> <repo> <first-lane-commit-sha>`: it exits 1 on identical before/after bytes, a
+before file newer than the lane's first commit, a `-scrolled` shot identical to its unscrolled twin, a dirty tree, or a
+missing `fingerprint-diff.txt`. A lane cannot claim done while it refuses.
 
 ## 2. Critique structure (write it before scoring)
 
@@ -77,9 +89,11 @@ native-vs-custom codes from `fingerprint_diff.cjs`; HF-D3 is a reviewer judgment
 
 | Code | Condition | Measured by |
 |------|-----------|-------------|
+| HF-E0 | **page not rendered**: visible `.modal.show` with Server Error / Not permitted / msgprint, no visible `.layout-main-section`, blank page body (shadow-root islands counted), "not found" text, or `frappe` route differs from `window.__la_probe_route`. The probe returns this and nothing else; blocks every other score and every PASS | probe `hard_fails[0]`, `e0` |
 | HF-S1 | `documentElement.scrollWidth > clientWidth` at 1440 or 1024 | probe `h_overflow` |
 | HF-S2 | page scrolls vertically AND a non-overlay inner region also scrolls vertically; or scrollers nested | probe `scroll.inner_vertical`, `scroll.nested` |
-| HF-S3 | horizontal scroll inside content at >= 1024, or overflow hidden/clip cutting a table, chart, card or block | probe `scroll.inner_horizontal`, `scroll.clipped` |
+| HF-S3 | horizontal scroll inside content at >= 1024, or overflow hidden/clip cutting a table, chart, card or block | probe `scroll.inner_horizontal`, `scroll.clipped`; also **cell level**: `scrollWidth > clientWidth` on `td`, `th`, `.dt-cell__content`, `.list-row-col` (ellipsis with a `title` tooltip is a designed truncation and exempt) via `scroll.clipped_cells` |
+| HF-L2 | list/datatable header column x differs from first-row cell x by more than 4px, or head and row column counts differ | probe `scroll.misaligned_columns` |
 | HF-S4 | two pinned (sticky/fixed) bars overlap after scrolling | probe `scroll.pinned_overlaps` |
 | HF-S5 | CLS (largest session window, since route start) > 0.1; desk-frame shift reported apart as `perf.cls_shell` | probe `perf.cls`, `perf.cls_shell` |
 | HF-D1 | HTML field or Custom HTML Block content without Happiol classes/styles; bare `<table>` | probe `design.unstyled_blocks`, `design.bare_tables` |

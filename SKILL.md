@@ -154,4 +154,5 @@ stock Frappe class selector. Format: `references/templates.md` §5.
 | `references/research/0N-*.md` | Sourced vendor/Frappe research behind the rules (Stripe, Notion/Linear/Attio, Asana/Monday, loyalty CRMs, form practice, v16 desk limits); open one file when you need the citation |
 | `scripts/desk_probe.js` | Measuring a live screen (run in the page via Playwright/browser evaluate): rubric facts, `hard_fails`, scroll/design/token/fingerprint sections |
 | `scripts/fingerprint_diff.cjs` | Layout consistency: compare screens of one page type against `docs/ui-program/baselines/<page-type>-<width>.json` |
+| `scripts/after_check.sh` | Last step of every lane: evidence guard (HF-E0 rule, identical pairs, stale befores, dirty tree) |
 | `scripts/probe_selftest.cjs` | After changing either script (fixtures for every hard fail and a clean screen with none) |

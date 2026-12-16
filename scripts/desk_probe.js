@@ -92,6 +92,43 @@
 	let gap = 0, bottom = leaves.length ? leaves[0].bottom : 0;
 	leaves.forEach((r) => { if (r.top > bottom) gap = Math.max(gap, r.top - bottom); bottom = Math.max(bottom, r.bottom); });
 
+	// ---- HF-E0 page not rendered: a crashed/blocked page must never be measured or passed -------------
+	// Set window.__la_probe_route = "List/Loyalty Member/List" (or "app/loyalty-member") before probing to also check the route.
+	const e0 = [];
+	const ERR = /server error|not permitted|insufficient permission|not found|traceback|uncaught|something went wrong/i;
+	[...document.querySelectorAll(".modal.show, .modal.in")].filter(visible).forEach((m) => {
+		const t = (m.innerText || "").trim().replace(/\s+/g, " ");
+		if (ERR.test(t) || m.querySelector(".msgprint, .msgprint-dialog")) e0.push("modal: " + t.slice(0, 80));
+	});
+	if (main === document.body) e0.push("no visible .layout-main-section");
+	else {
+		const mt = (main.innerText || "").trim();
+		// Island/custom pages render outside .layout-main-section: blank only if the whole visible page body is empty too.
+		const pg = [...document.querySelectorAll(".page-container")].filter(visible).sort((a, b) => area(b) - area(a))[0];
+		const body = pg ? [...pg.children].filter((c) => !c.matches(".page-head, .page-head-content")) : [];
+		const shadowText = (c) => [c, ...c.querySelectorAll("*")].some((n) => n.shadowRoot && (n.shadowRoot.textContent || "").trim().length > 20);
+		const bodyHas = body.some((c) => visible(c) && ((c.innerText || "").trim() || shadowText(c) || c.querySelector("canvas, svg, img, input, select, table, .frappe-control, .datatable")));
+		if (!mt && !bodyHas && !main.querySelector("canvas, svg, img, input, select, table, .frappe-control, .datatable")) e0.push("blank main section");
+		if (mt.length < 400 && /page .*not found|^not found|404|does not exist/i.test(mt)) e0.push("not found: " + mt.replace(/\s+/g, " ").slice(0, 60));
+	}
+	const wantRoute = window.__la_probe_route;
+	if (wantRoute) {
+		const norm = (x) => decodeURIComponent(String(x)).replace(/^\/?(app\/)?/, "").replace(/\/+$/, "").toLowerCase().replace(/_/g, "-").replace(/\s+/g, "-");
+		const got = (window.frappe && frappe.get_route_str) ? frappe.get_route_str() : location.pathname;
+		const a = norm(wantRoute), g = norm(got), g2 = norm(location.pathname);
+		// Desk routes can be requested as a slug path (loyalty-member/view/report) or the canonical route (List/Loyalty Member/Report).
+		const seg = String(got).split("/"), slug = (x) => norm(x), alt = [g, g2];
+		if (/^(List|Report)$/i.test(seg[0] || "") || seg[0] === "List") alt.push(slug(seg[1]) + (seg[2] && !/^list$/i.test(seg[2]) ? "/view/" + slug(seg[2]) : ""));
+		if (seg[0] === "Form") alt.push(slug(seg[1]) + "/" + slug(seg[2] || ""), seg[2] && /^new-/.test(seg[2]) ? slug(seg[1]) + "/new" : "");
+		if (/^Workspaces?$/.test(seg[0])) alt.push(slug(seg[seg.length - 1]));
+		if (seg[0] === "query-report" || seg[0] === "Report") alt.push(slug(seg.join("/")));
+		if (!alt.some((x) => x && x === a)) e0.push("route mismatch: wanted " + wantRoute + " got " + got);
+	}
+	if (e0.length) {
+		return { url: location.pathname + location.search, viewport: { w: vw, h: vh }, theme: document.documentElement.dataset.theme || "light",
+			hard_fails: ["HF-E0 page not rendered: " + e0.join("; ")], e0, fingerprint: null };
+	}
+
 	// ---- Standing check 1: scroll and overflow -------------------------------------------------------
 	const de = document.documentElement;
 	const h_overflow = de.scrollWidth > de.clientWidth + 1;
@@ -120,6 +157,28 @@
 	});
 	const ellipsisNoTitle = all(main, "*").filter(visible).filter((n) => getComputedStyle(n).textOverflow === "ellipsis"
 		&& n.scrollWidth > n.clientWidth + 1 && !n.getAttribute("title") && !(n.closest("[title]")));
+	// HF-S3 cell level: text in a table/list/datatable cell cut off (ellipsis with a title tooltip is a designed truncation).
+	const cellClipped = all(main, "td, th, .dt-cell__content, .list-row-col").filter(visible).filter((n) =>
+		n.scrollWidth > n.clientWidth + 1 && !(getComputedStyle(n).textOverflow === "ellipsis" && (n.getAttribute("title") || n.closest("[title]"))));
+	// HF-L2 header vs first body row alignment (head column x vs cell x within 4px): list rows and datatable.
+	const misaligned = [];
+	const alignPairs = (heads, cells, kind) => heads.forEach((h, i) => {
+		const c = cells[i]; if (!c || !visible(h) || !visible(c)) return;
+		const dx = Math.abs(rect(h).left - rect(c).left);
+		if (dx > 4) misaligned.push(kind + " col " + i + " dx=" + Math.round(dx));
+	});
+	{
+		const lh = all(main, ".list-row-head .list-row-col, .list-row-head .level-left > *").filter(visible);
+		const row = all(main, ".list-row-container:not(:has(.list-row-head)) .list-row").filter(visible)[0];
+		if (lh.length && row) {
+			const hc = lh.filter((n) => n.matches(".list-row-col")), rc = [...row.querySelectorAll(".list-row-col")].filter(visible);
+			if (hc.length !== rc.length) misaligned.push("list head has " + hc.length + " columns, first row " + rc.length);
+			else alignPairs(hc, rc, "list");
+		}
+		const dh = all(main, ".dt-header .dt-cell--header, .dt-row-header .dt-cell").filter(visible);
+		const dr = all(main, ".dt-row:not(.dt-row-header)").filter(visible)[0];
+		if (dh.length && dr) alignPairs(dh.filter((n) => n.dataset.colIndex != null), [...dr.querySelectorAll(".dt-cell")].filter((c) => c.dataset.colIndex != null), "datatable");
+	}
 	// Sticky/fixed bars: positions after scrolling 400px, and overlaps between two pinned bars.
 	const pinned = all(document, ".page-head, .navbar, [class*='sticky'], .form-tabs-list, .page-form, .list-row-head")
 		.filter(visible).filter((n) => /(sticky|fixed)/.test(getComputedStyle(n).position));
@@ -259,6 +318,8 @@
 		nested.length && "HF-S2 nested scroll containers",
 		big && innerH.length && "HF-S3 horizontal scroll inside content at " + vw,
 		clipped.length && "HF-S3 clipped content (" + clipped.length + ")",
+		cellClipped.length && "HF-S3 clipped cell text (" + cellClipped.length + " cells)",
+		misaligned.length && "HF-L2 header/cell misalignment (" + misaligned.slice(0, 4).join(", ") + ")",
 		overlaps.length && "HF-S4 pinned bars overlap",
 		cls != null && cls > 0.1 && "HF-S5 layout shift (largest session window, page-level) " + cls.toFixed(3),
 		unstyled.length && "HF-D1 unstyled HTML block/field (" + unstyled.length + ")",
@@ -276,7 +337,7 @@
 			page_scrolls_vertically: pageScrollsV, page_scroll_width: de.scrollWidth, page_client_width: de.clientWidth,
 			inner_vertical: sample(innerV, (x) => label(x.n)), inner_horizontal: sample(innerH, (x) => label(x.n)),
 			nested: sample(nested, (x) => label(x.n)), allowed_scrollers: scrollers.filter((x) => x.allowed).length,
-			clipped: sample(clipped, label), ellipsis_without_title: ellipsisNoTitle.length,
+			clipped: sample(clipped, label), clipped_cells: cellClipped.length, clipped_cell_samples: sample(cellClipped, (n) => label(n) + " | " + (n.textContent || "").trim().slice(0, 30)), misaligned_columns: misaligned.slice(0, 12), ellipsis_without_title: ellipsisNoTitle.length,
 			pinned: pinnedAfter.map((p) => label(p.n) + " top=" + Math.round(p.r.top)), pinned_overlaps: overlaps,
 		},
 		design: {

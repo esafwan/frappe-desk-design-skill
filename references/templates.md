@@ -36,6 +36,7 @@ One file per area; one `##` block per screen, newest iteration on top inside the
 ### Standing checks (PROGRAM.md; every verdict, before and after; any FAIL blocks PASS)
 | Check | Before | After | Evidence |
 |-------|--------|-------|----------|
+| 0 Rendered: probe HF-E0 absent, every screenshot opened and described (no Server Error modal, blank body or not-found) | PASS | PASS | probe jsons, `after_check.sh` output |
 | 1 Scroll: no horizontal page scroll at 1440/1024 (HF-S1); no double/nested scroll (HF-S2); nothing clipped, no inner horizontal scroll (HF-S3); sticky bars clean (HF-S4); no jump, CLS <= 0.1 (HF-S5) | FAIL: HF-S2 report datatable + page | PASS | probe-after-1440.json, probe-after-1024.json, after-scrolled.png |
 | 2 Lack of design: no raw default look (HF-D3), no unstyled block/field or bare table (HF-D1), all empty/loading states designed (HF-D2) | | | |
 | 3 Layout consistency vs `<type>` baseline (HF-L1) | | | fingerprint-diff.txt |
@@ -75,6 +76,8 @@ before-1024.png       1024x768 viewport (scroll/overflow standing check)
 probe-before-{1440,1024,390}.json   scripts/desk_probe.js output per viewport (hard_fails, scroll, design, tokens, fingerprint)
 after.png / after-full.png / after-dark.png / after-1024.png / after-390.png / after-scrolled.png / empty-after.png
 probe-after-{1440,1024,390}.json
+meta.json             before captured first: `git rev-parse HEAD` + dirty-file list at capture time; lane first-commit sha
+after_check.txt       output of scripts/after_check.sh <dir> <repo> <first-commit> (must end `after_check OK`)
 fingerprint-diff.txt  output of scripts/fingerprint_diff.cjs <type baseline> probe-after-1440.json (and -1024)
 STANDING.md           optional when long: the four standing checks with PASS/FAIL and the evidence file per check
 NOTES.md              optional: 3-6 bullet captions pointing at regions ("top-right: one primary 'Add member'")
@@ -86,6 +89,7 @@ to the user: show before and after side by side (`screenshot-grid` skill) with t
 
 Gate (any "no" = REJECT, name the item):
 - [ ] Real screenshots exist for every required state and viewport, same seed as before.
+- [ ] Probe has no HF-E0 and every screenshot was opened and described; `after_check.sh` ends OK; the full RB-2 set exists (1440/1024/390 light, 1440 dark, scrolled, role shots).
 - [ ] Every rubric axis scored with evidence; the pass bar holds.
 - [ ] Standing checks recorded before and after; probe `hard_fails` is `[]` at 1440 and 1024 (or each remaining
       item is a signed-off false positive with screenshot); `fingerprint_diff.cjs` exits 0 against the type baseline.

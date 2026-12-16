@@ -11,5 +11,8 @@ Skill: the product-design method for every Happiol (Frappe v16) desk surface. En
   fingerprints of one page type against its baseline; `scripts/probe_selftest.cjs` checks both
   against a fixture (`PLAYWRIGHT=/path/to/node_modules/playwright node scripts/probe_selftest.cjs`).
 
+- `scripts/after_check.sh <evidence-dir> <repo> <first-commit-sha>` - evidence guard (RB-2): refuses identical before/after, before newer than the lane's first commit, identical scrolled twins, dirty trees, missing `fingerprint-diff.txt`.
+  Probe HF-E0 (page not rendered) is checked first: set `window.__la_probe_route` before probing.
+
 Installed by symlinking this directory into the agent skill directories (`~/.agents/skills`, `~/.claude/skills`,
 `~/.codex/skills`, `~/.gemini/skills`).

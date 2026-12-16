@@ -117,6 +117,59 @@ const run = async (p, html, w = 1440, h = 900) => { await p.setViewportSize({ wi
 	assert.equal(moved.status, 1); assert.match(moved.stdout, /HF-L1 primary action not in page head/); assert.match(moved.stdout, /HF-C2 la_card.radius/);
 	fs.rmSync(dir, { recursive: true });
 
+	// RB-2 HF-E0: a crashed page must fail and return nothing else; healthy fixtures must not trip it.
+	const CRASH_MODAL = `${TOKENS}<div class="page-container"><div class="layout-main-section"><div>stale content</div></div></div><div class="modal show" style="display:block;position:fixed;top:0;left:0;width:400px;height:200px"><div class="modal-title">Server Error</div><div class="msgprint">Traceback (most recent call last)</div></div>`;
+	await run(p, CRASH_MODAL); let c = await p.evaluate(probe);
+	assert.equal(c.hard_fails.length, 1, "HF-E0 returns only itself: " + JSON.stringify(c.hard_fails)); assert.match(c.hard_fails[0], /^HF-E0 .*Server Error/);
+	await run(p, `${TOKENS}<div class="page-container"><div class="page-head"></div><div class="layout-main-section"></div><div class="page-body"><div id="isl"></div></div></div>`);
+	await p.evaluate(() => { document.getElementById("isl").attachShadow({ mode: "open" }).innerHTML = "<h1>Find a member</h1><p>Type a name, phone or member number.</p>"; });
+	c = await p.evaluate(probe); assert.ok(!c.hard_fails.some((f) => f.startsWith("HF-E0")), "island rendering inside a shadow root is not blank: " + JSON.stringify(c.hard_fails));
+	await run(p, `${TOKENS}<div class="page-container"><div class="layout-main-section"></div></div>`); c = await p.evaluate(probe);
+	assert.match(c.hard_fails[0], /^HF-E0 .*blank main section/, "blank body");
+	await run(p, `${TOKENS}<div class="page-container"><div class="layout-main-section"><div class="page-card"><p>Page loyalty-memberz not found</p></div></div></div>`); c = await p.evaluate(probe);
+	assert.match(c.hard_fails[0], /^HF-E0 .*not found/, "not found page");
+	await run(p, `${TOKENS}<div class="page-container">no main</div>`); c = await p.evaluate(probe);
+	assert.match(c.hard_fails[0], /^HF-E0 .*no visible/, "no main section");
+	await run(p, GOOD); await p.evaluate(() => { window.__la_probe_route = "List/Loyalty Member/List"; window.frappe = { get_route_str: () => "Workspaces/Happiol" }; });
+	c = await p.evaluate(probe); assert.match(c.hard_fails[0], /^HF-E0 .*route mismatch/, "route mismatch");
+	await p.evaluate(() => { window.frappe = { get_route_str: () => "List/Loyalty Member/List" }; });
+	c = await p.evaluate(probe); assert.deepEqual(c.hard_fails, [], "matching route passes"); await p.evaluate(() => { delete window.__la_probe_route; delete window.frappe; });
+
+	// RB-2 cell clipping (td / list-row-col) and header/cell misalignment.
+	const LIST = (rowCss, colCss) => `${TOKENS}<div class="page-container"><div class="layout-main-section"><div class="list-row-container"><div class="list-row-head level" style="display:flex"><div class="list-row-col" style="width:200px">Name</div><div class="list-row-col" style="width:200px">Tier</div></div></div>
+	<div class="list-row-container"><div class="list-row level" style="display:flex;${rowCss}"><div class="list-row-col" style="width:200px;${colCss}">Ada Lovelace long long long name</div><div class="list-row-col" style="width:200px">Gold</div></div></div></div></div>`;
+	await run(p, LIST("", "")); c = await p.evaluate(probe);
+	assert.ok(!c.hard_fails.some((f) => /HF-L2|clipped cell/.test(f)), "aligned list is clean: " + JSON.stringify(c.hard_fails));
+	await run(p, LIST("padding-left:30px", "")); c = await p.evaluate(probe);
+	assert.ok(c.hard_fails.some((f) => f.startsWith("HF-L2")), "misaligned header/cell"); assert.ok(c.scroll.misaligned_columns.length >= 1);
+	await run(p, LIST("", "white-space:nowrap;overflow:hidden;width:60px")); c = await p.evaluate(probe);
+	assert.ok(c.hard_fails.some((f) => /^HF-S3 clipped cell/.test(f)), "cell clipped without ellipsis+title");
+	await run(p, LIST("", "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:200px").replace("Ada Lovelace long", '<span title="full">Ada Lovelace long</span>'.replace(/<[^>]+>/g, "") && "Ada Lovelace long").replace('class="list-row-col" style="width:200px;white', 'title="Ada Lovelace" class="list-row-col" style="width:60px;white'));
+	c = await p.evaluate(probe); assert.ok(!c.hard_fails.some((f) => /clipped cell/.test(f)), "ellipsis with title is designed truncation");
+	const tdb = `${TOKENS}<div class="page-container"><div class="layout-main-section"><table class="frappe-card" style="table-layout:fixed;width:100px"><tr><td style="overflow:hidden;white-space:nowrap;width:50px">Very long cell text here</td></tr></table></div></div>`;
+	await run(p, tdb); c = await p.evaluate(probe); assert.ok(c.hard_fails.some((f) => /^HF-S3 clipped cell/.test(f)), "td clipped");
+
+	// after_check.sh refuses identical pairs, stale befores, identical scrolled twins and dirty trees.
+	{
+		const sh = path.join(__dirname, "after_check.sh"), t = fs.mkdtempSync(path.join(os.tmpdir(), "ac-"));
+		const g = (...a) => cp.spawnSync("git", ["-C", t + "/repo", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" });
+		fs.mkdirSync(t + "/repo"); g("init", "-q"); fs.writeFileSync(t + "/repo/a", "1"); g("add", "a"); g("commit", "-qm", "base");
+		const ev = t + "/ev"; fs.mkdirSync(ev);
+		const old = new Date(Date.now() - 3600e3);
+		const w = (n, d, when) => { fs.writeFileSync(ev + "/" + n, d); if (when) fs.utimesSync(ev + "/" + n, when, when); };
+		fs.writeFileSync(t + "/repo/b", "2"); g("add", "b"); g("commit", "-qm", "lane first");
+		const first = g("rev-parse", "HEAD").stdout.trim();
+		const chk = () => cp.spawnSync("bash", [sh, ev, t + "/repo", first], { encoding: "utf8" });
+		w("before-1440.png", "AAA", old); w("after-1440.png", "BBB"); w("after-1440-scrolled.png", "CCC"); w("before-1440-scrolled.png", "DDD", old); w("fingerprint-diff.txt", "ok");
+		let a = chk(); assert.equal(a.status, 0, "clean evidence passes: " + a.stdout + a.stderr);
+		w("after-1440.png", "AAA"); a = chk(); assert.equal(a.status, 1); assert.match(a.stdout, /identical before\/after/);
+		w("after-1440.png", "BBB"); w("before-1440.png", "AAA", new Date(Date.now() + 60e3)); a = chk(); assert.equal(a.status, 1); assert.match(a.stdout, /newer than the lane's first commit/);
+		w("before-1440.png", "AAA", old); w("after-1440-scrolled.png", "BBB"); a = chk(); assert.equal(a.status, 1); assert.match(a.stdout, /scrolled shot identical/);
+		w("after-1440-scrolled.png", "CCC"); fs.unlinkSync(ev + "/fingerprint-diff.txt"); a = chk(); assert.equal(a.status, 1); assert.match(a.stdout, /fingerprint-diff.txt missing/); w("fingerprint-diff.txt", "ok");
+		fs.writeFileSync(t + "/repo/dirty", "x"); a = chk(); assert.equal(a.status, 1); assert.match(a.stdout, /dirty tree/);
+		fs.rmSync(t, { recursive: true });
+	}
+
 	console.log("desk_probe + fingerprint_diff self-test: OK");
 	await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });
