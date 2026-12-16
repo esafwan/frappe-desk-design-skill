@@ -85,7 +85,7 @@ native-vs-custom codes from `fingerprint_diff.cjs`; HF-D3 is a reviewer judgment
 | HF-D1 | HTML field or Custom HTML Block content without Happiol classes/styles; bare `<table>` | probe `design.unstyled_blocks`, `design.bare_tables` |
 | HF-D2 | empty widget; a region that fetches data with no designed empty or loading state | probe `empty_widgets`; empty/loading screenshots |
 | HF-D3 | screen still in raw default Frappe look: no hierarchy, stock chrome (`design.default_chrome_visible`) left without a reason | reviewer |
-| HF-L1 | fingerprint deviates from the page-type baseline: gutter +-4px, content width/right gap +-8px, head height +-4px, title size, button/control height +-1px, grid gap, body font, primary-action placement (in head, right gap +-8px), card radius/padding/border/shadow | `fingerprint_diff.cjs` |
+| HF-L1 | fingerprint deviates from the page-type baseline: gutter +-4px, content width/right gap +-8px, head height +-4px, title size, button/control height +-1px, grid gap, body font, row height +-2px, right-rail width +-8px, primary-action placement (in head, right gap +-8px), card and form-section-card radius/padding/border/shadow. A page_type mismatch between baseline and screen is a usage error (exit 2). v16 selectors: title = last `.es-breadcrumbs__label` in `.page-head .page-title`; primary = `.page-head .primary-action` | `fingerprint_diff.cjs` |
 | HF-C1 | token drift: a Happiol-owned element's computed colour, background, border colour, radius, font size or shadow matches no defined token; raw colour in an inline style | probe `tokens.drift`, `raw_colors` |
 | HF-C2 | a custom card/KPI (`.la-card`, `.la-kpi`) differs from the native card on the same screen in radius, border or shadow | `fingerprint_diff.cjs` |
 

@@ -47,7 +47,8 @@
 	const tabs = all(document, ".form-tabs .nav-link, .form-tabs-list .nav-link").filter(visible);
 
 	// Actions
-	const primaries = all(document, ".page-head .btn-primary, .layout-main-section .btn-primary, .modal.show .btn-primary").filter(visible);
+	// v16 desk renders the page primary as `button.es-button.primary-action` (no .btn-primary); v15 and dialogs still use .btn-primary.
+	const primaries = [...new Set(all(document, ".page-head .primary-action, .page-head .btn-primary, .layout-main-section .btn-primary, .modal.show .btn-primary"))].filter(visible);
 
 	// Workspace widgets and blocks
 	const widgets = all(main, ".widget, .custom-block-widget-box").filter(visible);
@@ -192,15 +193,35 @@
 		return { radius: px(s.borderTopLeftRadius), pad: px(s.paddingTop) + "/" + px(s.paddingLeft), border: px(s.borderTopWidth), shadow: s.boxShadow !== "none" }; };
 	const head = first(".page-head"), primary = primaries[0], grid = all(main, "*").filter(visible).find((n) => /grid/.test(getComputedStyle(n).display));
 	const mr = rect(main);
+	// Page type from the visible desk page container (data-page-route / class) then the route.
+	const page_type = (() => {
+		const pg = [...document.querySelectorAll(".page-container")].filter(visible).sort((a, b) => area(b) - area(a))[0];
+		const route = (pg && pg.getAttribute("data-page-route")) || "", cls = pg ? pg.className.toString() : "", path = location.pathname;
+		if (/^\/(counter|customer|portal)\b/.test(path)) return "island";
+		if (document.body.classList.contains("island-page")) return "island";
+		if (/\/view\/report/.test(path) || /^Report\//.test(route)) return "report";
+		if (/\/view\/(calendar|kanban|dashboard|gantt|map)/.test(path)) return "dashboard";
+		if (/^List\//.test(route) || /\/view\//.test(path)) return "list";
+		if (/^Workspaces?/.test(route)) return "workspace";
+		if (/editable-form/.test(cls)) return /\/new(-|$)/.test(path) ? "new-form" : (window.cur_frm && cur_frm.meta && cur_frm.meta.issingle ? "settings" : "form");
+		return "page";
+	})();
 	const fingerprint = {
 		gutter_left: Math.round(mr.left), content_width: Math.round(mr.width), content_right_gap: Math.round(de.clientWidth - mr.right),
 		head_height: head ? Math.round(rect(head).height) : null,
-		title_size: (() => { const t = first(".page-head .title-text, .page-title .title-text"); return t ? px(getComputedStyle(t).fontSize) : null; })(),
+		// v16: the title is the last breadcrumb label (doc title on a form, page name elsewhere); v15: .title-text.
+		title_size: (() => { const ls = all(document, ".page-head .page-title .es-breadcrumbs__label").filter(visible); const t = ls[ls.length - 1] || first(".page-head .title-text, .page-title .title-text"); return t ? px(getComputedStyle(t).fontSize) : null; })(),
 		primary_pos: primary ? { right_gap: Math.round(de.clientWidth - rect(primary).right), top: Math.round(rect(primary).top + scrollY), in_head: !!primary.closest(".page-head") } : null,
-		btn_height: (() => { const b = first(".page-head .btn"); return b ? Math.round(rect(b).height) : null; })(),
+		btn_height: (() => { const b = first(".page-head .primary-action, .page-head .btn, .page-head .es-button"); return b ? Math.round(rect(b).height) : null; })(),
 		control_height: (() => { const c = first(".form-control"); return c ? Math.round(rect(c).height) : null; })(),
 		grid_gap: grid ? getComputedStyle(grid).columnGap : null,
 		body_font: getComputedStyle(main).fontSize,
+		page_type,
+		// width of the right rail (form sidebar / list sidebar / workspace side); 0 when none is visible
+		rail_width: (() => { const r = first(".layout-side-section, .form-sidebar, .list-sidebar"); return r ? Math.round(rect(r).width) : 0; })(),
+		// height of the first body row of a list or report grid (header and filter rows excluded); null when no grid
+		row_height: (() => { const r = first(".list-row-container:not(:has(.list-row-head)), .dt-row:not(.dt-row-header):not(.dt-row-filter)"); return r ? Math.round(rect(r).height) : null; })(),
+		section_card: box(".form-section.card-section, .form-section:not(.empty-section)"),
 		cards: { frappe_card: box(".frappe-card"), widget: box(".widget"), number_card: box(".number-widget-box"), la_card: box(".la-card"), la_kpi: box(".la-kpi") },
 	};
 

@@ -33,6 +33,14 @@ const GOOD = `${TOKENS}<div class="page-container"><div class="page-head"><butto
 <div class="layout-main-section"><div class="frappe-card">Native card</div>
  <div class="frappe-control" data-fieldtype="HTML"><div class="la-card">Balance 1,204 points</div></div></div></div>`;
 
+// v16 desk shape: breadcrumb title (last label wins), button.es-button.primary-action (no .btn-primary), list rows, right rail.
+const V16 = (route, body) => `${TOKENS}<div class="page-container" data-page-route="${route}"><div class="page-head flex"><div class="row page-head-content"><div class="page-title"><div class="title-area">
+ <nav class="es-breadcrumbs"><ol><li><a class="es-breadcrumbs__item"><span class="es-breadcrumbs__label" style="font-size:16px">Member</span></a></li><li><span class="es-breadcrumbs__item"><span class="es-breadcrumbs__label" style="font-size:18px">Demo</span></span></li></ol></nav></div></div>
+ <button class="es-button primary-action" style="height:28px">Save</button></div></div><div class="layout-main-section">${body}</div></div>`;
+const V16_LIST = V16("List/Loyalty Member/List", `<div class="list-row-container"><header class="level list-row-head">Name</header></div><div class="list-row-container" style="height:43px"><div class="level list-row">A</div></div><div class="list-row-container" style="height:43px">B</div>`);
+const V16_FORM = V16("Loyalty Member content page-container editable-form", `<div class="form-section card-section"><div class="section-body">x</div></div><div class="layout-side-section" style="width:277px;height:100px"></div>`)
+	.replace('data-page-route="Loyalty Member content page-container editable-form"', 'data-page-route="Loyalty Member" class="page-container editable-form"').replace('<div class="page-container" ', '<div ');
+
 const run = async (p, html, w = 1440, h = 900) => { await p.setViewportSize({ width: w, height: h }); await p.setContent(html); return p; };
 
 (async () => {
@@ -67,6 +75,16 @@ const run = async (p, html, w = 1440, h = 900) => { await p.setViewportSize({ wi
 	const g = await p.evaluate(probe);
 	assert.deepEqual(g.hard_fails, [], "clean screen has no hard fails: " + JSON.stringify(g.hard_fails));
 	assert.equal(g.tokens.drift, 0);
+
+	// v16 selectors (A1): title_size, primary_pos, row_height, rail_width, page_type must be measured, not null.
+	await run(p, V16_LIST);
+	const v = (await p.evaluate(probe)).fingerprint;
+	assert.equal(v.title_size, 18, "v16 title = last breadcrumb label"); assert.ok(v.primary_pos && v.primary_pos.in_head, "v16 primary in head");
+	assert.equal(v.row_height, 43, "list body row height, header excluded"); assert.equal(v.page_type, "list"); assert.equal(v.rail_width, 0);
+	await run(p, V16_FORM);
+	const vf = await p.evaluate(probe);
+	assert.equal(vf.fingerprint.page_type, "form"); assert.equal(vf.fingerprint.rail_width, 277); assert.ok(vf.fingerprint.section_card, "section_card");
+	assert.equal(vf.primary_buttons, 1, "primary-action counted once");
 
 	// HF-S5: shell shifts are reported apart; only post-route page shifts count; value is the largest session window.
 	p = await b.newPage(); await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(600);

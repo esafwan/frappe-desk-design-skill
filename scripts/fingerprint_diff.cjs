@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs");
 
-const TOL = { gutter_left: 4, content_width: 8, content_right_gap: 8, head_height: 4, title_size: 0, btn_height: 1, control_height: 1 };
+const TOL = { gutter_left: 4, content_width: 8, content_right_gap: 8, head_height: 4, title_size: 0, btn_height: 1, control_height: 1, row_height: 2, rail_width: 8 };
 const read = (f) => { const j = JSON.parse(fs.readFileSync(f, "utf8")); return j.fingerprint ? j : { fingerprint: j, viewport: {} }; };
 
 function diffScreen(base, cur) {
@@ -26,6 +26,8 @@ function diffScreen(base, cur) {
 		if (!bc || !cc) continue;
 		for (const p of ["radius", "pad", "border", "shadow"]) if (bc[p] !== cc[p]) out.push(`card ${kind}.${p}: ${cc[p]} vs baseline ${bc[p]}`);
 	}
+	const bs = b.section_card, cs = c.section_card;
+	if (bs && cs) for (const p of ["radius", "pad", "border", "shadow"]) if (bs[p] !== cs[p]) out.push(`section_card.${p}: ${cs[p]} vs baseline ${bs[p]}`);
 	return out;
 }
 
@@ -48,6 +50,7 @@ let failed = false;
 for (const f of files) {
 	const cur = read(f);
 	if (base.viewport.w && cur.viewport.w && base.viewport.w !== cur.viewport.w) { console.error(`${f}: viewport ${cur.viewport.w} != baseline ${base.viewport.w}`); process.exit(2); }
+	if (base.fingerprint.page_type && cur.fingerprint.page_type && base.fingerprint.page_type !== cur.fingerprint.page_type) { console.error(`${f}: page_type ${cur.fingerprint.page_type} != baseline ${base.fingerprint.page_type}`); process.exit(2); }
 	const l = diffScreen(base, cur).map((s) => "HF-L1 " + s), c = nativeVsCustom(cur).map((s) => "HF-C2 " + s);
 	const all = [...l, ...c];
 	failed = failed || all.length > 0;
