@@ -6,6 +6,8 @@
 // Numbers feed rubric evidence (references/process.md §3); they never replace looking at the screenshot.
 // `hard_fails` lists standing-check failures (HF-*): each blocks PASS unless the verdict documents it as a
 // false positive with a screenshot. `fingerprint` is diffed across screens of one page type (fingerprint_diff.cjs).
+// Capture protocol (HF-S5): load /app once, wait idle, set window.__la_probe_since = performance.now(), navigate by
+// frappe.set_route, settle, then probe. Hard-loading each screen charges the desk shell boot to it (cls_shell, reported apart).
 // The probe scrolls the window to 400px and back to read sticky bars; run it after taking screenshots.
 (() => {
 	const vw = innerWidth, vh = innerHeight;
@@ -204,13 +206,30 @@
 
 	// Performance
 	const nav = performance.getEntriesByType("navigation")[0];
-	let cls = null;
+	// CLS = largest session window (gap < 1 s, window <= 5 s), only over shifts AFTER the current route started.
+	// Route start = window.__la_probe_since (ms, performance.now() timebase; the capture script sets it right before
+	// frappe.set_route) else 0 = document start (then `cls_since` says so: a hard-load value, not a route value).
+	// Shifts whose sources ARE the desk frame (matches, not closest: .main-section wraps every page) (.main-section, .body-sidebar, .standard-sidebar-item) are the shell's:
+	// they are reported as cls_shell (over the whole document life) and never charged to the screen. Detached source nodes count as page shifts.
+	const since = Number(window.__la_probe_since) || 0;
+	const SHELL = ".main-section, .body-sidebar, .standard-sidebar-item";
+	const isShell = (e) => (e.sources || []).some((s) => s.node && s.node.nodeType === 1 && s.node.matches(SHELL));
+	const windowed = (entries) => { let best = 0, cur = 0, start = 0, last = 0;
+		for (const e of entries) {
+			if (cur && (e.startTime - last >= 1000 || e.startTime - start >= 5000)) { cur = 0; }
+			if (!cur) start = e.startTime;
+			cur += e.value; last = e.startTime; best = Math.max(best, cur);
+		}
+		return best; };
+	let cls = null, cls_shell = null;
 	try {
 		const po = new PerformanceObserver(() => {});
 		po.observe({ type: "layout-shift", buffered: true });
-		cls = po.takeRecords().reduce((s, e) => s + (e.hadRecentInput ? 0 : e.value), 0);
+		const ents = po.takeRecords().filter((e) => !e.hadRecentInput).sort((a, b) => a.startTime - b.startTime);
 		po.disconnect();
-	} catch (e) { cls = null; }
+		cls_shell = windowed(ents.filter(isShell)); // whole document life: the hard-load frame shift
+		cls = windowed(ents.filter((e) => e.startTime >= since && !isShell(e)));
+	} catch (e) { cls = null; cls_shell = null; }
 
 	const big = vw >= 1024; // standing check: no horizontal page scroll at 1440 and 1024 (390 is axis 10)
 	const hard_fails = [
@@ -220,7 +239,7 @@
 		big && innerH.length && "HF-S3 horizontal scroll inside content at " + vw,
 		clipped.length && "HF-S3 clipped content (" + clipped.length + ")",
 		overlaps.length && "HF-S4 pinned bars overlap",
-		cls != null && cls > 0.1 && "HF-S5 layout shift " + cls.toFixed(3),
+		cls != null && cls > 0.1 && "HF-S5 layout shift (largest session window, page-level) " + cls.toFixed(3),
 		unstyled.length && "HF-D1 unstyled HTML block/field (" + unstyled.length + ")",
 		bareTables.length && "HF-D1 bare table (" + bareTables.length + ")",
 		emptyWidgets.length && "HF-D2 empty widget (" + emptyWidgets.length + ")",
@@ -261,6 +280,6 @@
 		largest_vertical_gap_px: Math.round(gap), dead_zone_flag: gap > vh / 4,
 		content_height_px: Math.round(main.scrollHeight),
 		perf: nav ? { dom_content_loaded_ms: Math.round(nav.domContentLoadedEventEnd), load_ms: Math.round(nav.loadEventEnd),
-			resources: performance.getEntriesByType("resource").length, cls } : { cls },
+			resources: performance.getEntriesByType("resource").length, cls, cls_shell, cls_since_ms: since } : { cls, cls_shell, cls_since_ms: since },
 	};
 })()

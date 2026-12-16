@@ -81,7 +81,7 @@ native-vs-custom codes from `fingerprint_diff.cjs`; HF-D3 is a reviewer judgment
 | HF-S2 | page scrolls vertically AND a non-overlay inner region also scrolls vertically; or scrollers nested | probe `scroll.inner_vertical`, `scroll.nested` |
 | HF-S3 | horizontal scroll inside content at >= 1024, or overflow hidden/clip cutting a table, chart, card or block | probe `scroll.inner_horizontal`, `scroll.clipped` |
 | HF-S4 | two pinned (sticky/fixed) bars overlap after scrolling | probe `scroll.pinned_overlaps` |
-| HF-S5 | cumulative layout shift > 0.1 | probe `perf.cls` |
+| HF-S5 | CLS (largest session window, since route start) > 0.1; desk-frame shift reported apart as `perf.cls_shell` | probe `perf.cls`, `perf.cls_shell` |
 | HF-D1 | HTML field or Custom HTML Block content without Happiol classes/styles; bare `<table>` | probe `design.unstyled_blocks`, `design.bare_tables` |
 | HF-D2 | empty widget; a region that fetches data with no designed empty or loading state | probe `empty_widgets`; empty/loading screenshots |
 | HF-D3 | screen still in raw default Frappe look: no hierarchy, stock chrome (`design.default_chrome_visible`) left without a reason | reviewer |

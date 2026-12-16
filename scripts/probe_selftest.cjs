@@ -37,7 +37,7 @@ const run = async (p, html, w = 1440, h = 900) => { await p.setViewportSize({ wi
 
 (async () => {
 	const b = await chromium.launch();
-	const p = await b.newPage();
+	let p = await b.newPage();
 
 	await run(p, BAD);
 	await p.evaluate(() => { const r = document.getElementById("host").attachShadow({ mode: "open" }); r.innerHTML = '<div style="background:rgb(1,2,3)">Points loyal_arrow_winback</div>'; });
@@ -67,6 +67,25 @@ const run = async (p, html, w = 1440, h = 900) => { await p.setViewportSize({ wi
 	const g = await p.evaluate(probe);
 	assert.deepEqual(g.hard_fails, [], "clean screen has no hard fails: " + JSON.stringify(g.hard_fails));
 	assert.equal(g.tokens.drift, 0);
+
+	// HF-S5: shell shifts are reported apart; only post-route page shifts count; value is the largest session window.
+	p = await b.newPage(); await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(600);
+	await p.setContent(`${TOKENS}<div class="main-section" id="ms" style="position:relative"><div class="layout-main-section"><div id="pg" style="height:50px">x</div></div></div>`);
+	const shift = async (id, px) => { await p.evaluate(([id, px]) => { document.getElementById(id).style.marginLeft = px + "px"; }, [id, px]); await p.evaluate(() => new Promise((r) => setTimeout(r, 150))); };
+	await p.waitForTimeout(200); // let first paint land so the next change is a shift
+	await shift("ms", 300); // shell shift before the route
+	const since = await p.evaluate(() => { window.__la_probe_since = performance.now() + 1; return window.__la_probe_since; });
+	await p.waitForTimeout(50);
+	await p.evaluate(() => { document.getElementById("pg").style.cssText = "height:50px"; });
+	const none = await p.evaluate(probe);
+	assert.ok(none.perf.cls_shell > 0, "shell shift reported as cls_shell "); assert.equal(none.perf.cls, 0, "shell + pre-route shifts not charged to page");
+	await p.evaluate(() => { const d = document.createElement("div"); d.id = "late"; d.style.height = "10px"; document.getElementById("pg").before(d); });
+	await p.evaluate(() => new Promise((r) => setTimeout(r, 150)));
+	await p.evaluate(() => { document.getElementById("late").style.height = "400px"; });
+	await p.evaluate(() => new Promise((r) => setTimeout(r, 150)));
+	const page = await p.evaluate(probe);
+	assert.ok(page.perf.cls > 0, "page shift after route start counted: " + page.perf.cls);
+	assert.ok(page.perf.cls <= 1, "windowed, not unbounded sum");
 
 	// fingerprint_diff: same screen passes; a moved primary action and a different card radius fail.
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fp-"));
