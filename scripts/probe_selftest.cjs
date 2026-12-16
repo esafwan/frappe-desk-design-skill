@@ -1,33 +1,85 @@
-// Self-test for desk_probe.js against a Frappe-shaped fixture. Usage: PLAYWRIGHT=/path/to/node_modules/playwright node scripts/probe_selftest.cjs
+// Self-test for desk_probe.js and fingerprint_diff.cjs against Frappe-shaped fixtures.
+// Usage: PLAYWRIGHT=/path/to/node_modules/playwright node scripts/probe_selftest.cjs
 const { chromium } = require(process.env.PLAYWRIGHT || "playwright");
 const assert = require("assert");
-const probe = require("fs").readFileSync(require("path").join(__dirname, "desk_probe.js"), "utf8");
-const html = `<div class="page-container"><div class="page-head"><button class="btn btn-primary">Save</button><button class="btn btn-primary">Approve</button></div>
+const fs = require("fs"), path = require("path"), os = require("os"), cp = require("child_process");
+const probe = fs.readFileSync(path.join(__dirname, "desk_probe.js"), "utf8");
+
+const TOKENS = `<style>:root{--la-text:rgb(20,20,20);--la-surface:rgb(255,255,255);--la-border:rgb(220,220,220);--la-sp-2:8px;--la-sp-4:16px;--la-r-md:8px;--la-fs-ui:13px}
+body{color:var(--la-text);font-size:var(--la-fs-ui)}
+.la-card,.frappe-card{background:var(--la-surface);border:1px solid var(--la-border);border-radius:var(--la-r-md);padding:var(--la-sp-4)}
+.la-off{font-size:13.3px;border-radius:7px}</style>`;
+
+// Everything wrong.
+const BAD = `${TOKENS}<div class="page-container"><div class="page-head"><button class="btn btn-primary">Save</button><button class="btn btn-primary">Approve</button></div>
 <div class="layout-main-section">
  <div class="form-tabs"><a class="nav-link">Details</a><a class="nav-link">More</a></div>
  <div class="form-section"><div class="section-head">Identity</div>
-  <div class="form-column" style="height:300px">${[1,2,3,4].map(i=>`<div class="frappe-control" data-fieldtype="Data" data-fieldname="f${i}"><label for="i${i}">F${i}</label><input id="i${i}"></div>`).join("")}</div>
+  <div class="form-column" style="height:300px">${[1, 2, 3, 4].map((i) => `<div class="frappe-control" data-fieldtype="Data" data-fieldname="f${i}"><label for="i${i}">F${i}</label><input id="i${i}"></div>`).join("")}</div>
   <div class="form-column" style="height:60px"><div class="frappe-control" data-fieldtype="Check" data-fieldname="c1"><input type="checkbox" aria-label="c"></div></div></div>
  <div class="form-section"><div class="section-head">Lonely</div><div class="form-column"><div class="frappe-control" data-fieldtype="Data" data-fieldname="solo"><input aria-label="solo"></div></div></div>
  <div style="height:500px"></div>
  <div class="frappe-control" data-fieldtype="HTML"><div class="la-x" style="color:#ff0000;padding:6px">Status NOT_ASKED for LA-MEM-00180</div></div>
+ <div class="frappe-control" data-fieldtype="HTML"><div>plain unstyled html field</div></div>
+ <div class="la-off">drifted text</div>
+ <div class="outer-scroll" style="overflow:auto;height:120px"><div class="inner-scroll" style="overflow:auto;height:300px"><div style="height:900px">tall</div></div></div>
+ <div class="clipper" style="overflow:hidden;width:100px"><table style="width:400px"><tr><td>wide table</td></tr></table></div>
  <div class="widget"></div><div class="custom-block-widget-box"><div id="host"></div></div>
  <button><svg width="10" height="10"></svg></button>
 </div></div>`;
+
+// A clean screen: one primary, token-only card, styled HTML field, no scroll problems.
+const GOOD = `${TOKENS}<div class="page-container"><div class="page-head"><button class="btn btn-primary">Add member</button></div>
+<div class="layout-main-section"><div class="frappe-card">Native card</div>
+ <div class="frappe-control" data-fieldtype="HTML"><div class="la-card">Balance 1,204 points</div></div></div></div>`;
+
+const run = async (p, html, w = 1440, h = 900) => { await p.setViewportSize({ width: w, height: h }); await p.setContent(html); return p; };
+
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
-  await p.setContent(html);
-  await p.evaluate(() => { const r = document.getElementById("host").attachShadow({ mode: "open" }); r.innerHTML = '<div style="background:rgb(1,2,3)">Points loyal_arrow_winback</div>'; });
-  const r = await p.evaluate(probe);
-  assert.equal(r.form.fields_visible, 6); assert.equal(r.form.tabs, 2);
-  assert.equal(r.form.sparse_sections.length, 1); assert.equal(r.form.column_imbalance.length, 1);
-  assert.equal(r.primary_buttons, 2); assert.equal(r.empty_widgets, 1);
-  assert.equal(r.inline_styles, 2); assert.equal(r.raw_colors, 2); assert.equal(r.unlabeled_controls, 1);
-  assert.deepEqual(r.enum_like_text.sort(), ["LA-MEM-00180", "NOT_ASKED", "loyal_arrow_winback"]);
-  assert.equal(r.dead_zone_flag, true);
-  await p.setViewportSize({ width: 390, height: 844 });
-  await p.evaluate(() => { document.body.insertAdjacentHTML("beforeend", '<div style="width:600px">wide</div>'); });
-  assert.equal((await p.evaluate(probe)).h_overflow, true);
-  console.log("desk_probe self-test: OK");
-  await b.close();
-})();
+	const b = await chromium.launch();
+	const p = await b.newPage();
+
+	await run(p, BAD);
+	await p.evaluate(() => { const r = document.getElementById("host").attachShadow({ mode: "open" }); r.innerHTML = '<div style="background:rgb(1,2,3)">Points loyal_arrow_winback</div>'; });
+	const r = await p.evaluate(probe);
+	assert.equal(r.form.fields_visible, 6); assert.equal(r.form.tabs, 2);
+	assert.equal(r.form.sparse_sections.length, 1); assert.equal(r.form.column_imbalance.length, 1);
+	assert.equal(r.primary_buttons, 2); assert.equal(r.empty_widgets, 1);
+	assert.equal(r.inline_styles, 2); assert.equal(r.raw_colors, 2); assert.equal(r.unlabeled_controls, 1);
+	assert.deepEqual(r.enum_like_text.sort(), ["LA-MEM-00180", "NOT_ASKED", "loyal_arrow_winback"]);
+	assert.equal(r.dead_zone_flag, true);
+	// standing checks
+	assert.ok(r.scroll.nested.some((s) => s.includes("inner-scroll")), "nested scroller");
+	assert.ok(r.scroll.inner_vertical.length >= 2, "inner vertical scrollers");
+	assert.ok(r.scroll.clipped.some((s) => s.includes("clipper")), "clipped table");
+	assert.ok(r.design.unstyled_blocks.some((s) => s.includes("plain unstyled")), "unstyled html field");
+	assert.ok(r.design.unstyled_blocks.some((s) => s.startsWith("block")), "unstyled custom block");
+	assert.ok(r.tokens.defined >= 7, "tokens read");
+	assert.ok(r.tokens.drift_samples.some((s) => s.startsWith("la-off") && /font-size/.test(s) && /radius/.test(s)), "token drift");
+	for (const code of ["HF-S2", "HF-S3", "HF-D1", "HF-D2", "HF-C1"]) assert.ok(r.hard_fails.some((f) => f.startsWith(code)), code);
+
+	await run(p, BAD, 1024, 768);
+	await p.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div style="width:1300px">wide</div>'));
+	const r1024 = await p.evaluate(probe);
+	assert.equal(r1024.h_overflow, true); assert.ok(r1024.hard_fails.some((f) => f.startsWith("HF-S1")), "HF-S1 at 1024");
+
+	await run(p, GOOD);
+	const g = await p.evaluate(probe);
+	assert.deepEqual(g.hard_fails, [], "clean screen has no hard fails: " + JSON.stringify(g.hard_fails));
+	assert.equal(g.tokens.drift, 0);
+
+	// fingerprint_diff: same screen passes; a moved primary action and a different card radius fail.
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fp-"));
+	fs.writeFileSync(path.join(dir, "base.json"), JSON.stringify(g));
+	await run(p, GOOD.replace('<div class="page-head"><button class="btn btn-primary">Add member</button></div>', '<div class="page-head"></div>').replace('<div class="layout-main-section">', '<div class="layout-main-section"><button class="btn btn-primary">Add member</button>')
+		.replace("Native card</div>", 'Native card</div><style>.la-card{border-radius:4px}</style>'));
+	fs.writeFileSync(path.join(dir, "moved.json"), JSON.stringify(await p.evaluate(probe)));
+	const diff = (f) => cp.spawnSync(process.execPath, [path.join(__dirname, "fingerprint_diff.cjs"), path.join(dir, "base.json"), path.join(dir, f)], { encoding: "utf8" });
+	assert.equal(diff("base.json").status, 0, diff("base.json").stdout);
+	const moved = diff("moved.json");
+	assert.equal(moved.status, 1); assert.match(moved.stdout, /HF-L1 primary action not in page head/); assert.match(moved.stdout, /HF-C2 la_card.radius/);
+	fs.rmSync(dir, { recursive: true });
+
+	console.log("desk_probe + fingerprint_diff self-test: OK");
+	await b.close();
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -9,7 +9,8 @@ One file per area; one `##` block per screen, newest iteration on top inside the
 
 - Catalog id: `<area>/<screen>` | Surface: form | list | report | workspace | settings | page | block | island | studio
 - Job: <role> comes here to <verb> <object>, <frequency>.
-- Evidence: `artifacts/ui-program/<area>/<screen>/` (before.png, after.png, after-dark.png, after-390.png, empty-*.png, probe-*.json)
+- Page type: form | list | report | workspace | settings | page | island-page | studio (baseline `docs/ui-program/baselines/<type>-<width>.json`)
+- Evidence: `artifacts/ui-program/<area>/<screen>/` (before.png, after.png, after-dark.png, after-1024.png, after-390.png, after-scrolled.png, empty-*.png, probe-*.json, fingerprint-diff.txt)
 - Bench / commit: <bench>@<site>, happiol <sha>
 
 ### Score
@@ -21,12 +22,25 @@ One file per area; one `##` block per screen, newest iteration on top inside the
 | 4 Learnability | | | |
 | 5 Help + empty | | | |
 | 6 Density/balance | | | |
-| 7 Consistency | | | |
+| 7 Hierarchy + polish | | | |
 | 8 KISS | | | |
 | 9 A11y | | | |
 | 10 Narrow | | | |
 | 11 Performance | | | |
-| **Total** | 12 | 30 | Bar: >= 28, none < 2, axes 1/2/3/7 = 3 |
+| 12 Scroll + overflow | | | probe-*-1440/1024 `scroll.*` |
+| 13 Design completeness | | | probe `design.*`, empty/loading shots |
+| 14 Layout consistency | | | fingerprint-diff.txt |
+| 15 Style consistency | | | probe `tokens.drift`, HF-C2 |
+| **Total** | 17 | 41 | Bar: 0 hard fails, >= 39/45, none < 2, axes 1/2/3/12/13/14/15 = 3 |
+
+### Standing checks (PROGRAM.md; every verdict, before and after; any FAIL blocks PASS)
+| Check | Before | After | Evidence |
+|-------|--------|-------|----------|
+| 1 Scroll: no horizontal page scroll at 1440/1024 (HF-S1); no double/nested scroll (HF-S2); nothing clipped, no inner horizontal scroll (HF-S3); sticky bars clean (HF-S4); no jump, CLS <= 0.1 (HF-S5) | FAIL: HF-S2 report datatable + page | PASS | probe-after-1440.json, probe-after-1024.json, after-scrolled.png |
+| 2 Lack of design: no raw default look (HF-D3), no unstyled block/field or bare table (HF-D1), all empty/loading states designed (HF-D2) | | | |
+| 3 Layout consistency vs `<type>` baseline (HF-L1) | | | fingerprint-diff.txt |
+| 4 Style consistency: token drift 0, raw colours 0 (HF-C1); custom = native (HF-C2) | | | probe `tokens`, fingerprint-diff.txt |
+| False positives (if any) | | | screenshot + reason, Opus sign-off |
 
 ### Critique (before)
 - First glance: ...
@@ -44,8 +58,8 @@ One file per area; one `##` block per screen, newest iteration on top inside the
 - Components used: la.page.kpiHtml, ... | New shared components: none / <name> (approved by Opus <date>)
 
 ### Iterations
-- it1 <date>: FAIL 24/33 (axis 6 = 1: right column empty below row 3) -> reflow to one column for "Notes".
-- it2 <date>: PASS 30/33.
+- it1 <date>: FAIL 33/45, HF-S3 (axis 6 = 1: right column empty below row 3; chart clipped at 1024) -> reflow "Notes" to one column, chart width from card.
+- it2 <date>: PASS 41/45, 0 hard fails.
 
 ### Open follow-ups
 - ...
@@ -57,8 +71,12 @@ One file per area; one `##` block per screen, newest iteration on top inside the
 before.png            1440x900 viewport, seeded, light
 before-full.png       full page, seeded, light
 empty-before.png      empty state (if the surface has one)
-probe-before.json     scripts/desk_probe.js output at 1440 (+ "narrow" key at 390)
-after.png / after-full.png / after-dark.png / after-390.png / empty-after.png / probe-after.json
+before-1024.png       1024x768 viewport (scroll/overflow standing check)
+probe-before-{1440,1024,390}.json   scripts/desk_probe.js output per viewport (hard_fails, scroll, design, tokens, fingerprint)
+after.png / after-full.png / after-dark.png / after-1024.png / after-390.png / after-scrolled.png / empty-after.png
+probe-after-{1440,1024,390}.json
+fingerprint-diff.txt  output of scripts/fingerprint_diff.cjs <type baseline> probe-after-1440.json (and -1024)
+STANDING.md           optional when long: the four standing checks with PASS/FAIL and the evidence file per check
 NOTES.md              optional: 3-6 bullet captions pointing at regions ("top-right: one primary 'Add member'")
 ```
 Same seed, same record, same viewport, same role, same zoom for before and after. Crop nothing. When reporting
@@ -69,6 +87,11 @@ to the user: show before and after side by side (`screenshot-grid` skill) with t
 Gate (any "no" = REJECT, name the item):
 - [ ] Real screenshots exist for every required state and viewport, same seed as before.
 - [ ] Every rubric axis scored with evidence; the pass bar holds.
+- [ ] Standing checks recorded before and after; probe `hard_fails` is `[]` at 1440 and 1024 (or each remaining
+      item is a signed-off false positive with screenshot); `fingerprint_diff.cjs` exits 0 against the type baseline.
+- [ ] Scroll: one scroll container, no horizontal scroll at 1440/1024, nothing clipped, sticky bars clean in
+      `after-scrolled.png`, no visible jump on load.
+- [ ] Design completeness: nothing left in raw default Frappe look; blocks and HTML fields styled by the library.
 - [ ] Field triage table covers every visible field/column/card; no must-have below the fold at 1440.
 - [ ] Exactly one primary action, verb + object, visible at the fold.
 - [ ] No dead zone > 1/4 viewport; columns balanced; no orphan field or one-field section.
@@ -92,7 +115,7 @@ Model: the worker model in PROGRAM.md. Escalate to Opus per "Escalation" below; 
 
 ## Context
 - Screen: <route>, surface <type>, job: <job sentence>.
-- Before evidence: artifacts/ui-program/<area>/<screen>/before.png (score <n>/33). Verdict: docs/ui-program/verdicts/<area>.md#<anchor>
+- Before evidence: artifacts/ui-program/<area>/<screen>/before.png (score <n>/45, hard fails: <codes>). Verdict: docs/ui-program/verdicts/<area>.md#<anchor>
 - Bench: <bench> (yours alone), site <site>, base branch origin/integration/master-2 (fetch first), worktree <path>, branch <name>.
 
 ## Target (the spec - follow exactly)
@@ -103,8 +126,10 @@ Model: the worker model in PROGRAM.md. Escalate to Opus per "Escalation" below; 
 5. Build rung: <n>. Files you may touch: <explicit list>. Files you must not touch: hooks.py regions not yours, la_tokens.json (ask), other lanes' files.
 
 ## Acceptance
-- Rubric target: axes <list> = 3, total >= <n>; probe: fields_above_fold <= <n>, primary_buttons = 1, h_overflow_390 = false, inline_styles = 0, raw_colors = 0.
-- Screens: after.png, after-dark.png, after-390.png, empty-after.png, probe-after.json in the evidence folder.
+- Rubric target: axes <list> = 3, total >= <n>; probe: fields_above_fold <= <n>, primary_buttons = 1, inline_styles = 0, raw_colors = 0.
+- Standing checks: `hard_fails` = [] in probe-after-1440.json and probe-after-1024.json; h_overflow false at 390;
+  `node scripts/fingerprint_diff.cjs docs/ui-program/baselines/<type>-1440.json probe-after-1440.json` exits 0 (save output as fingerprint-diff.txt).
+- Screens: after.png, after-dark.png, after-1024.png, after-390.png, after-scrolled.png, empty-after.png, probe-after-*.json in the evidence folder.
 - Guards: `node happiol/frontend/scripts/gen-tokens.mjs --check`; <tests>.
 - Report back: commit sha, evidence paths, self-checklist (templates.md §3) with any "no" explained.
 
@@ -117,7 +142,7 @@ token/component/Frappe-class selector, any blocker > 10 min, reviewer REJECT twi
 
 ```markdown
 ESCALATION <area>/<screen> <date-time>
-Type: ambiguity | axis-blocked | new-token | new-component | frappe-selector | blocker>10m | reject-x2
+Type: ambiguity | axis-blocked | hard-fail-false-positive | baseline-change | new-token | new-component | frappe-selector | blocker>10m | reject-x2
 What I tried: <1-3 bullets with evidence paths>
 Where it fails: <axis / probe number / screenshot region>
 Options I see: A) ... B) ... (cost, risk)

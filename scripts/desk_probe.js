@@ -2,8 +2,11 @@
 // Run INSIDE the page; the file is one expression that returns a JSON-able object:
 //   Playwright:  const probe = fs.readFileSync(PATH, "utf8"); const r = await page.evaluate(probe);
 //   Browser MCP: evaluate with the file content as the function body/expression.
-// Run at 1440x900 and at 390x844, after the screen settles (desk is an SPA: perf.* is the first full load only). Numbers feed rubric evidence (references/process.md §3); they never
-// replace looking at the screenshot. Heuristics are conservative: a flag means "look here", not "fail".
+// Run at 1440x900, 1024x768 and 390x844, after the screen settles (desk is an SPA: perf.* is the first full load only).
+// Numbers feed rubric evidence (references/process.md §3); they never replace looking at the screenshot.
+// `hard_fails` lists standing-check failures (HF-*): each blocks PASS unless the verdict documents it as a
+// false positive with a screenshot. `fingerprint` is diffed across screens of one page type (fingerprint_diff.cjs).
+// The probe scrolls the window to 400px and back to read sticky bars; run it after taking screenshots.
 (() => {
 	const vw = innerWidth, vh = innerHeight;
 	const visible = (el) => {
@@ -86,6 +89,119 @@
 	let gap = 0, bottom = leaves.length ? leaves[0].bottom : 0;
 	leaves.forEach((r) => { if (r.top > bottom) gap = Math.max(gap, r.top - bottom); bottom = Math.max(bottom, r.bottom); });
 
+	// ---- Standing check 1: scroll and overflow -------------------------------------------------------
+	const de = document.documentElement;
+	const h_overflow = de.scrollWidth > de.clientWidth + 1;
+	const pageScrollsV = de.scrollHeight > de.clientHeight + 1;
+	// Inner scrollers that are legitimately their own container (overlays, editors, nav rails).
+	const ALLOWED_SCROLLER = ".modal, .dropdown-menu, .awesomplete, .ace_editor, .ace_scroller, .ql-editor, .CodeMirror, .body-sidebar, .desk-sidebar, .sidebar-items, .standard-sidebar, .layout-side-section, [role=listbox], [role=menu], textarea";
+	const scrollers = all(document, "*").filter((n) => n !== de && n !== document.body && visible(n)).map((n) => {
+		const s = getComputedStyle(n);
+		const v = /(auto|scroll)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 1;
+		const h = /(auto|scroll)/.test(s.overflowX) && n.scrollWidth > n.clientWidth + 1;
+		return v || h ? { n, v, h } : null;
+	}).filter(Boolean).map((x) => ({ ...x, allowed: !!(x.n.closest && x.n.closest(ALLOWED_SCROLLER)), inMain: main.contains(x.n) || x.n.getRootNode() instanceof ShadowRoot }));
+	const innerV = scrollers.filter((x) => x.v && !x.allowed && x.inMain);
+	const innerH = scrollers.filter((x) => x.h && !x.allowed && x.inMain);
+	const nested = innerV.filter((x) => innerV.some((y) => y !== x && y.n.contains(x.n)));
+	// Clipped content: overflow hidden/clip that cuts real content (tables, charts, blocks, text) off.
+	const CONTENT = "table, canvas, svg, .datatable, .chart-container, .frappe-chart, .widget, .la-card, .la-kpi";
+	const clipped = all(main, "*").filter(visible).filter((n) => {
+		const s = getComputedStyle(n);
+		if (!/(hidden|clip)/.test(s.overflowX + s.overflowY)) return false;
+		const cutX = /(hidden|clip)/.test(s.overflowX) && n.scrollWidth > n.clientWidth + 2;
+		const cutY = /(hidden|clip)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 2;
+		if (!cutX && !cutY) return false;
+		if (s.textOverflow === "ellipsis") return false; // reported separately below
+		return n.matches(CONTENT) || !!n.querySelector(CONTENT);
+	});
+	const ellipsisNoTitle = all(main, "*").filter(visible).filter((n) => getComputedStyle(n).textOverflow === "ellipsis"
+		&& n.scrollWidth > n.clientWidth + 1 && !n.getAttribute("title") && !(n.closest("[title]")));
+	// Sticky/fixed bars: positions after scrolling 400px, and overlaps between two pinned bars.
+	const pinned = all(document, ".page-head, .navbar, [class*='sticky'], .form-tabs-list, .page-form, .list-row-head")
+		.filter(visible).filter((n) => /(sticky|fixed)/.test(getComputedStyle(n).position));
+	const y0 = scrollY;
+	scrollTo(0, Math.min(400, de.scrollHeight));
+	const pinnedAfter = pinned.map((n) => ({ n, r: rect(n) }));
+	scrollTo(0, y0);
+	const overlaps = [];
+	pinnedAfter.forEach((a, i) => pinnedAfter.slice(i + 1).forEach((b) => {
+		const ov = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+		const hov = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+		if (ov > 2 && hov > 2 && !a.n.contains(b.n) && !b.n.contains(a.n)) overlaps.push(label(a.n) + " x " + label(b.n));
+	}));
+
+	// ---- Standing check 2: lack of design -------------------------------------------------------------
+	const hasStyleSheet = (root) => !!(root.querySelector && root.querySelector("style, link[rel=stylesheet]")) || (root.adoptedStyleSheets || []).length > 0;
+	const blockRoots = all(main, ".custom-block-widget-box *").filter((n) => n.shadowRoot).map((n) => n.shadowRoot);
+	const htmlFields = all(main, ".frappe-control[data-fieldtype='HTML']").filter(visible);
+	const unstyled = [...blockRoots.map((r) => ({ root: r, kind: "block" })), ...htmlFields.map((r) => ({ root: r, kind: "html-field" }))]
+		.filter(({ root, kind }) => (root.textContent || "").trim().length > 0 && !root.querySelector("[class*='la-']")
+			&& !(kind === "block" && hasStyleSheet(root) && root.querySelector("[class]")));
+	const bareTables = all(main, "table").filter(visible).filter((t) => !t.closest(".datatable, [class*='la-'], .form-grid, .ql-editor, .table") && !t.matches(".table, [class*='la-']"));
+	const DEFAULT_CHROME = ".form-assignments, .form-tags, .liked-by, .form-shared, .form-attachments, .comment-box, .form-sidebar-stats, .list-tags";
+	const defaultChrome = all(document, DEFAULT_CHROME).filter(visible).map((n) => n.className.toString().split(" ")[0]);
+
+	// ---- Standing check 4: style consistency (token drift) --------------------------------------------
+	// Resolve every custom property defined on :root / [data-theme] to computed colours and lengths; then flag
+	// Happiol-owned elements whose computed colour/background/border/radius/font-size/shadow matches no token.
+	const tokenNames = new Set();
+	const scan = (rules) => [...(rules || [])].forEach((r) => {
+		if (r.cssRules && !r.selectorText) { try { scan(r.cssRules); } catch (e) { /* cross-origin */ } }
+		if (r.selectorText && /:root|\[data-theme/.test(r.selectorText)) [...r.style].forEach((p) => p.startsWith("--") && tokenNames.add(p));
+	});
+	[...document.styleSheets].forEach((ss) => { try { scan(ss.cssRules); } catch (e) { /* cross-origin */ } });
+	const tok = { color: new Set(["rgba(0, 0, 0, 0)", "transparent"]), len: new Set(["0px"]), shadow: new Set(["none"]) };
+	const sentinel = "rgb(1, 2, 3)";
+	const host = document.createElement("div");
+	host.style.cssText = "position:absolute;visibility:hidden;color:" + sentinel;
+	const probeEl = document.createElement("div");
+	host.appendChild(probeEl); document.body.appendChild(host);
+	[...tokenNames].slice(0, 3000).forEach((name) => {
+		probeEl.style.color = "var(" + name + ")";
+		const c = getComputedStyle(probeEl).color; if (c !== sentinel) tok.color.add(c);
+		probeEl.style.color = "";
+		probeEl.style.paddingLeft = "var(" + name + ")";
+		tok.len.add(getComputedStyle(probeEl).paddingLeft);
+		probeEl.style.paddingLeft = "";
+		probeEl.style.boxShadow = "var(" + name + ")";
+		tok.shadow.add(getComputedStyle(probeEl).boxShadow);
+		probeEl.style.boxShadow = "";
+	});
+	host.remove();
+	const ownedEls = all(main, "*").filter((n) => (n.closest && n.closest("[class*='la-'], .frappe-control[data-fieldtype='HTML']")) || n.getRootNode() instanceof ShadowRoot)
+		.filter(visible).slice(0, 800);
+	const drift = [];
+	if (tokenNames.size) ownedEls.forEach((n) => {
+		const s = getComputedStyle(n), bad = [];
+		if (!tok.color.has(s.color)) bad.push("color " + s.color);
+		if (!tok.color.has(s.backgroundColor)) bad.push("bg " + s.backgroundColor);
+		if (parseFloat(s.borderTopWidth) > 0 && !tok.color.has(s.borderTopColor)) bad.push("border " + s.borderTopColor);
+		if (!tok.len.has(s.borderTopLeftRadius) && !/%/.test(s.borderTopLeftRadius)) bad.push("radius " + s.borderTopLeftRadius);
+		if (n.childNodes.length && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && !tok.len.has(s.fontSize)) bad.push("font-size " + s.fontSize);
+		if (!tok.shadow.has(s.boxShadow)) bad.push("shadow");
+		if (bad.length) drift.push(label(n) + ": " + bad.join(", "));
+	});
+
+	// ---- Standing check 3: layout fingerprint (diff across screens of one page type) ---------------------
+	const px = (v) => Math.round(parseFloat(v) || 0);
+	const first = (sel) => all(main.closest(".page-container") || document, sel).filter(visible)[0];
+	const box = (sel) => { const n = first(sel); if (!n) return null; const s = getComputedStyle(n);
+		return { radius: px(s.borderTopLeftRadius), pad: px(s.paddingTop) + "/" + px(s.paddingLeft), border: px(s.borderTopWidth), shadow: s.boxShadow !== "none" }; };
+	const head = first(".page-head"), primary = primaries[0], grid = all(main, "*").filter(visible).find((n) => /grid/.test(getComputedStyle(n).display));
+	const mr = rect(main);
+	const fingerprint = {
+		gutter_left: Math.round(mr.left), content_width: Math.round(mr.width), content_right_gap: Math.round(de.clientWidth - mr.right),
+		head_height: head ? Math.round(rect(head).height) : null,
+		title_size: (() => { const t = first(".page-head .title-text, .page-title .title-text"); return t ? px(getComputedStyle(t).fontSize) : null; })(),
+		primary_pos: primary ? { right_gap: Math.round(de.clientWidth - rect(primary).right), top: Math.round(rect(primary).top + scrollY), in_head: !!primary.closest(".page-head") } : null,
+		btn_height: (() => { const b = first(".page-head .btn"); return b ? Math.round(rect(b).height) : null; })(),
+		control_height: (() => { const c = first(".form-control"); return c ? Math.round(rect(c).height) : null; })(),
+		grid_gap: grid ? getComputedStyle(grid).columnGap : null,
+		body_font: getComputedStyle(main).fontSize,
+		cards: { frappe_card: box(".frappe-card"), widget: box(".widget"), number_card: box(".number-widget-box"), la_card: box(".la-card"), la_kpi: box(".la-kpi") },
+	};
+
 	// Performance
 	const nav = performance.getEntriesByType("navigation")[0];
 	let cls = null;
@@ -96,9 +212,40 @@
 		po.disconnect();
 	} catch (e) { cls = null; }
 
+	const big = vw >= 1024; // standing check: no horizontal page scroll at 1440 and 1024 (390 is axis 10)
+	const hard_fails = [
+		big && h_overflow && "HF-S1 horizontal page scroll",
+		pageScrollsV && innerV.length && "HF-S2 double vertical scroll (page + " + innerV.length + " inner)",
+		nested.length && "HF-S2 nested scroll containers",
+		big && innerH.length && "HF-S3 horizontal scroll inside content at " + vw,
+		clipped.length && "HF-S3 clipped content (" + clipped.length + ")",
+		overlaps.length && "HF-S4 pinned bars overlap",
+		cls != null && cls > 0.1 && "HF-S5 layout shift " + cls.toFixed(3),
+		unstyled.length && "HF-D1 unstyled HTML block/field (" + unstyled.length + ")",
+		bareTables.length && "HF-D1 bare table (" + bareTables.length + ")",
+		emptyWidgets.length && "HF-D2 empty widget (" + emptyWidgets.length + ")",
+		drift.length && "HF-C1 token drift (" + drift.length + " elements)",
+		rawColor.length && "HF-C1 raw colour in inline style (" + rawColor.length + ")",
+	].filter(Boolean);
+
 	return {
 		url: location.pathname + location.search, viewport: { w: vw, h: vh }, theme: document.documentElement.dataset.theme || "light",
-		h_overflow: document.documentElement.scrollWidth > vw + 1,
+		hard_fails,
+		h_overflow,
+		scroll: {
+			page_scrolls_vertically: pageScrollsV, page_scroll_width: de.scrollWidth, page_client_width: de.clientWidth,
+			inner_vertical: sample(innerV, (x) => label(x.n)), inner_horizontal: sample(innerH, (x) => label(x.n)),
+			nested: sample(nested, (x) => label(x.n)), allowed_scrollers: scrollers.filter((x) => x.allowed).length,
+			clipped: sample(clipped, label), ellipsis_without_title: ellipsisNoTitle.length,
+			pinned: pinnedAfter.map((p) => label(p.n) + " top=" + Math.round(p.r.top)), pinned_overlaps: overlaps,
+		},
+		design: {
+			unstyled_blocks: sample(unstyled, (u) => u.kind + ": " + (u.root.textContent || "").trim().slice(0, 40)),
+			bare_tables: bareTables.length, happiol_elements_in_main: all(main, "[class*='la-']").length,
+			default_chrome_visible: [...new Set(defaultChrome)],
+		},
+		tokens: { defined: tokenNames.size, checked_elements: ownedEls.length, drift: drift.length, drift_samples: drift.slice(0, 12) },
+		fingerprint,
 		form: {
 			fields_visible: controls.length, fields_editable: editable.length, fields_above_fold: aboveFold.length,
 			tabs: tabs.length, sections: sections.length,

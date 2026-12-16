@@ -13,19 +13,25 @@
 | Seeded, typical | normal seed | `before.png` / `after.png` |
 | Empty | fresh site or filter that returns nothing | `empty-before.png` / `empty-after.png` |
 | Dark | user menu theme toggle or `document.documentElement.dataset.theme="dark"` | `after-dark.png` |
+| Mid width | viewport 1024x768 | `after-1024.png` (scroll/overflow check) |
 | Narrow | viewport 390x844 | `after-390.png` |
+| Scrolled | full page after scrolling 400px (sticky bars) | `after-scrolled.png` |
 | Error / loading | throttle or a failing call, only when the surface fetches | `after-loading.png` |
 | Role | a non-admin role (Loyalty Manager / Staff) when content is role-filtered | `after-<role>.png` |
 
-**Viewports**: 1440x900 is the judging viewport (above-fold budgets assume it); 1280x800 to check
-balance; 390x844 for narrow. Full-page screenshot plus a 1440x900 viewport screenshot (the fold matters).
+**Viewports**: 1440x900 is the judging viewport (above-fold budgets assume it); 1024x768 for the scroll and
+overflow standing check (and balance); 390x844 for narrow. Full-page screenshot plus a 1440x900 viewport screenshot (the fold matters).
 
 **Path**: `artifacts/ui-program/<area>/<screen>/` where `<area>` is the catalog area slug and `<screen>` the
 route slug (`form-loyalty-member`, `list-loyalty-member`, `ws-happiol-home`, `report-loyalty-liability`).
 
 **Probe**: run `scripts/desk_probe.js` in the page (Playwright `page.evaluate(fs.readFileSync(probe))`, or the
-browser MCP evaluate tool with the file content) at 1440 and at 390; save as `probe-before.json` /
-`probe-after.json` next to the screenshots.
+browser MCP evaluate tool with the file content) at 1440, 1024 and 390, after the screenshots (it scrolls the
+window to read sticky bars); save as `probe-{before,after}-{1440,1024,390}.json` next to the screenshots.
+Then `node scripts/fingerprint_diff.cjs docs/ui-program/baselines/<page-type>-1440.json probe-after-1440.json`
+(and 1024). Page types: `form`, `list`, `report`, `workspace`, `settings`, `page`, `island-page`, `studio`.
+The first screen of a type to PASS (Opus-approved) becomes its baseline: copy its probe JSON there. Changing
+a baseline is a design decision (Opus) and re-checks every screen of that type.
 
 ## 2. Critique structure (write it before scoring)
 
@@ -56,10 +62,38 @@ Score with evidence. A 3 means "a Linear/Stripe designer would not change it".
 | 9 A11y | AA both themes, names, focus, no colour-only | Minor misses | Unlabeled controls / low contrast | Unusable by keyboard | Probe `unlabeled_controls`, `small_targets`; axe if available |
 | 10 Narrow | Clean single column at 390, CTA reachable | Minor wrap issues | Horizontal scroll, clipped | Unusable | Probe at 390 `h_overflow` |
 | 11 Performance | Useful paint < 1.5s, no layout shift, skeletons | < 3s | Visible waterfall / jump | > 5s or blocking | Navigation timing in probe, network panel count |
+| 12 Scroll + overflow | One scroll container, nothing clipped, sticky bars clean at 1440/1024 | Only ellipsis without tooltip | Any HF-S | Page unusable without scrolling sideways | Probe `scroll.*`, `hard_fails` HF-S*, `after-1024.png`, `after-scrolled.png` |
+| 13 Design completeness | Every region intentionally designed, all states designed | One minor stock element left (e.g. default sidebar stat) | Any HF-D | Raw default Frappe screen | Probe `design.*`, empty/loading screenshots |
+| 14 Layout consistency | Fingerprint diff clean vs baseline | Cosmetic difference within tolerance noted | HF-L1 | No common layout with siblings | `fingerprint_diff.cjs` output |
+| 15 Style consistency | Drift 0, raw colours 0, custom = native | One documented false positive | Any HF-C | Different visual system | Probe `tokens.*`, `raw_colors`, HF-C2 from the diff |
 
-**Pass bar**: no axis < 2, total >= 28, axes 1/2/3/7 = 3. Record both before and after totals.
+**Pass bar**: zero hard fails, no axis < 2, total >= 39/45, axes 1/2/3/12/13/14/15 = 3. Record both before
+and after totals. Axis 7 is hierarchy and polish only; token use is axis 15.
 
-## 4. Iteration rules
+## 4. Standing checks: hard-fail codes
+
+Any code below blocks PASS regardless of score. Probe codes come from `desk_probe.js` (`hard_fails`), layout and
+native-vs-custom codes from `fingerprint_diff.cjs`; HF-D3 is a reviewer judgment on the screenshot.
+
+| Code | Condition | Measured by |
+|------|-----------|-------------|
+| HF-S1 | `documentElement.scrollWidth > clientWidth` at 1440 or 1024 | probe `h_overflow` |
+| HF-S2 | page scrolls vertically AND a non-overlay inner region also scrolls vertically; or scrollers nested | probe `scroll.inner_vertical`, `scroll.nested` |
+| HF-S3 | horizontal scroll inside content at >= 1024, or overflow hidden/clip cutting a table, chart, card or block | probe `scroll.inner_horizontal`, `scroll.clipped` |
+| HF-S4 | two pinned (sticky/fixed) bars overlap after scrolling | probe `scroll.pinned_overlaps` |
+| HF-S5 | cumulative layout shift > 0.1 | probe `perf.cls` |
+| HF-D1 | HTML field or Custom HTML Block content without Happiol classes/styles; bare `<table>` | probe `design.unstyled_blocks`, `design.bare_tables` |
+| HF-D2 | empty widget; a region that fetches data with no designed empty or loading state | probe `empty_widgets`; empty/loading screenshots |
+| HF-D3 | screen still in raw default Frappe look: no hierarchy, stock chrome (`design.default_chrome_visible`) left without a reason | reviewer |
+| HF-L1 | fingerprint deviates from the page-type baseline: gutter +-4px, content width/right gap +-8px, head height +-4px, title size, button/control height +-1px, grid gap, body font, primary-action placement (in head, right gap +-8px), card radius/padding/border/shadow | `fingerprint_diff.cjs` |
+| HF-C1 | token drift: a Happiol-owned element's computed colour, background, border colour, radius, font size or shadow matches no defined token; raw colour in an inline style | probe `tokens.drift`, `raw_colors` |
+| HF-C2 | a custom card/KPI (`.la-card`, `.la-kpi`) differs from the native card on the same screen in radius, border or shadow | `fingerprint_diff.cjs` |
+
+Allowed inner scrollers (not HF-S2): modals, dropdowns, autocomplete lists, code/text editors, sidebars. The probe
+cannot see intent: a flagged item judged a false positive is listed in the verdict with a screenshot and a
+reason, signed off by Opus. Never widen the allowlist to make a screen pass; fix the screen.
+
+## 5. Iteration rules
 
 - After each build, re-run the whole capture protocol; partial re-shots hide regressions.
 - Re-score from the screenshots, not from the spec. If the spec was followed and the score is < bar, the spec

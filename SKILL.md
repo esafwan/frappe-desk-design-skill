@@ -1,6 +1,6 @@
 ---
 name: happiol-desk-design
-description: Product-designer method for planning, judging, architecting and verifying every Happiol (Frappe v16) desk surface - workspace, number cards, charts, shortcuts, list view, report view, form (tabs/sections/columns), dashboard, settings page, desk Page, Custom HTML Block, HTML field, Vue island, Studio page. Screenshot-first critique, a scored 11-axis rubric with a hard pass bar, IA and field-relevance rules, a build-path decision tree (native -> theme -> shared block/field component -> island -> Studio) and Happiol's one central component architecture. Use for any UI review, redesign plan, screen verdict, design spec, worker brief or before/after verification in the Happiol desk UI program. Keywords: happiol, desk design, UI review, verdict, rubric, IA, form layout, list view, workspace, custom html block, island, studio, design system, before/after.
+description: Product-designer method for planning, judging, architecting and verifying every Happiol (Frappe v16) desk surface - workspace, number cards, charts, shortcuts, list view, report view, form (tabs/sections/columns), dashboard, settings page, desk Page, Custom HTML Block, HTML field, Vue island, Studio page. Screenshot-first critique, a scored 15-axis rubric with a hard pass bar and scripted hard-fail standing checks (scroll/overflow, lack of design, layout consistency, token/style drift), IA and field-relevance rules, a build-path decision tree (native -> theme -> shared block/field component -> island -> Studio) and Happiol's one central component architecture. Use for any UI review, redesign plan, screen verdict, design spec, worker brief or before/after verification in the Happiol desk UI program. Keywords: happiol, desk design, UI review, verdict, rubric, IA, form layout, list view, workspace, custom html block, island, studio, design system, before/after.
 ---
 
 # Happiol desk design
@@ -17,22 +17,23 @@ Sonnet follows the brief and the checklists.
 ## The loop (never skip a step, never reorder)
 
 1. **See** - capture the REAL screen first (seeded data, then empty state). No critique from code or memory.
-   Protocol: `references/process.md` §1 (bench, viewports 1440/1280/390, light + dark, file names).
+   Protocol: `references/process.md` §1 (bench, viewports 1440/1024/390, light + dark, file names).
 2. **Critique** - structured: what is the job of this screen, who uses it, how often, what is on it that should
    not be, what is missing, where the eye lands first. Run `scripts/desk_probe.js` for measurable facts.
-3. **Score** - the 11-axis rubric below. Write the before score. Every axis gets evidence (a region of the
+3. **Score** - the 15-axis rubric below, plus the standing checks (hard fails). Write the before score. Every axis gets evidence (a region of the
    screenshot or a probe number), never an adjective alone.
 4. **IA plan** - field relevance triage (must / good / drop), grouping, ordering, tabs/sections/columns,
    primary action, states. Surface rules: `references/surface-rules.md`.
 5. **Decide the build path** - decision tree below; architecture: `references/component-architecture.md`.
 6. **Build spec** - a Sonnet worker brief (`references/templates.md` §4): exact files, exact components,
    acceptance = target scores + probe thresholds + screenshots.
-7. **Verify** - after-screenshots in the same states and viewports, probe again, re-score. Reviewer uses the
+7. **Verify** - after-screenshots in the same states and viewports, probe again (`hard_fails` must be empty),
+   diff the layout fingerprint against the page-type baseline (`scripts/fingerprint_diff.cjs`), re-score. Reviewer uses the
    checklist (`references/templates.md` §3). Below the bar -> back to 4 or 6. Iterate until PASS.
 8. **Record** - verdict in `docs/ui-program/verdicts/<area>.md`, evidence in
    `artifacts/ui-program/<area>/<screen>/` (`references/templates.md` §1-2).
 
-## Rubric (0-3 per axis, 11 axes, max 33)
+## Rubric (0-3 per axis, 15 axes, max 45)
 
 | # | Axis | 3 = ship | 0-1 = fail signal |
 |---|------|----------|-------------------|
@@ -42,14 +43,30 @@ Sonnet follows the brief and the checklists.
 | 4 | Intuition / learnability | New user completes the job without docs; labels are business words | Jargon, enum codes, IDs as labels, hidden required steps |
 | 5 | Help text + empty states | Every non-obvious field has one-line help; every empty view says why + one action | Blank tables, "No data", help that repeats the label |
 | 6 | Density + whitespace balance | Even rhythm, no dead zones, columns balanced, nothing cramped | Half-empty column, giant gaps, wall of fields, orphan field in a section |
-| 7 | Visual consistency | Only tokens + shared components; looks like the rest of Happiol in light and dark | Raw hex/px, one-off card, different pill/button/KPI per page |
+| 7 | Visual hierarchy + polish | Eye lands on the most important thing; clear type ladder, alignment, emphasis; dark mode equal quality | Everything same weight, misaligned edges, weak contrast of emphasis |
 | 8 | KISS | Nothing on screen without a job; no duplicated info or controls | Duplicate KPIs, decorative widgets, two ways to do one thing on one screen |
 | 9 | Accessibility | AA contrast both themes, labels, focus visible, no colour-only status, 24px+ targets | Unlabeled icons, grey-on-grey, status by colour only |
 | 10 | Mobile / narrow (390px) | Single column, no horizontal page scroll, primary action reachable | Overflow, clipped tables, 3 columns squeezed |
 | 11 | Performance | First useful paint < 1.5s on bench, no layout shift, skeletons not spinners | Waterfall of calls, blank then jump, N+1 blocks |
+| 12 | Scroll + overflow | One predictable scroll container; no horizontal page scroll at 1440/1024; nothing clipped; sticky bars behave; no jump | Double/nested scrollbars, clipped table/chart/block, sticky bars overlapping |
+| 13 | Design completeness | Every region is designed: no raw default Frappe look, styled blocks/HTML fields, designed empty/loading/error | Stock form/list untouched, unstyled HTML block, bare table, missing states |
+| 14 | Layout consistency | Grid, gutters, header, primary-action placement identical to the page-type baseline | Different gutter/width/header/CTA position from sibling screens |
+| 15 | Style consistency | Tokens only (colour, type, radius, shadow, icons); custom block/field/island/Studio indistinguishable from native | Token drift, raw hex/px, custom card unlike native card |
 
-**Pass bar (all must hold):** no axis below 2; total >= 28/33; axes 1, 2, 3 and 7 at 3. Anything else is FAIL
-with a named next step. Anchors per score and how to measure each axis: `references/process.md` §3.
+**Pass bar (all must hold):** zero hard fails; no axis below 2; total >= 39/45; axes 1, 2, 3, 12, 13, 14 and 15
+at 3. Anything else is FAIL with a named next step. Anchors and measurements: `references/process.md` §3.
+
+**Standing checks = hard fails** (`docs/ui-program/PROGRAM.md` "Standing checks"; any one blocks PASS whatever
+the score; recorded on every verdict and every after-check; codes from `scripts/desk_probe.js` `hard_fails` and
+`scripts/fingerprint_diff.cjs`, full list `references/process.md` §4):
+- **Scroll (HF-S1..S5)**: horizontal page scroll at 1440 or 1024; double or nested vertical scrollers; horizontal
+  scroll or clipping inside content (tables, charts, blocks); pinned bars overlapping; layout shift > 0.1.
+- **Lack of design (HF-D1..D3)**: unstyled HTML block/field or bare table; empty widget or a fetching region with
+  no designed empty/loading state; a screen left in raw default Frappe look (reviewer judgment on screenshot).
+- **Layout consistency (HF-L1)**: fingerprint deviates from the page-type baseline beyond tolerance.
+- **Style consistency (HF-C1..C2)**: token drift or raw colour in Happiol-owned DOM; a custom card/KPI whose
+  radius/border/shadow differs from the native card on the same screen.
+A probe flag judged a false positive needs a screenshot and a one-line reason in the verdict; Opus signs it off.
 
 ## Field relevance triage (forms, lists, reports, workspaces)
 
@@ -135,4 +152,6 @@ stock Frappe class selector. Format: `references/templates.md` §5.
 | `references/benchmarks.md` | Looking for the better pattern (Stripe, Notion, Linear, Asana, Monday, Attio) |
 | `references/copy-rules.md` | Labels, help text, empty states, errors, buttons |
 | `references/research/0N-*.md` | Sourced vendor/Frappe research behind the rules (Stripe, Notion/Linear/Attio, Asana/Monday, loyalty CRMs, form practice, v16 desk limits); open one file when you need the citation |
-| `scripts/desk_probe.js` | Measuring a live screen (run in the page via Playwright/browser evaluate); `scripts/probe_selftest.cjs` checks it |
+| `scripts/desk_probe.js` | Measuring a live screen (run in the page via Playwright/browser evaluate): rubric facts, `hard_fails`, scroll/design/token/fingerprint sections |
+| `scripts/fingerprint_diff.cjs` | Layout consistency: compare screens of one page type against `docs/ui-program/baselines/<page-type>-<width>.json` |
+| `scripts/probe_selftest.cjs` | After changing either script (fixtures for every hard fail and a clean screen with none) |

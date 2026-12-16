@@ -59,3 +59,13 @@ Name the pattern in the critique (`AP-07 orphan column`) so fixes are fast and s
   rest stays in the sidebar.
 - **AP-29 Placeholder block** - "Coming soon", onboarding after go-live, an empty chart -> distrust -> remove.
 - **AP-30 Chart for decoration** - a chart nobody acts on -> noise -> remove or replace with a KPI + delta.
+
+## Scroll and overflow (standing check 1)
+- **AP-31 Double scroll** - page scrolls and a card/datatable/block inside scrolls too -> wheel gets trapped,
+  content hides -> let the page be the one scroller; size inner content to fit or paginate (HF-S2).
+- **AP-32 Sideways page** - a wide table, chart or fixed-width block pushes the page past 1440/1024 -> horizontal
+  page scroll -> pick columns, wrap, or table scroll inside its card only below 1024 (HF-S1, HF-S3).
+- **AP-33 Clipped content** - overflow hidden cuts a chart axis, a table column or a block's last row -> lost data
+  -> size from the container, never hide overflow on content (HF-S3).
+- **AP-34 Sticky pile-up** - page head, tab bar and filter bar all pinned and overlapping after scroll -> less
+  room, covered rows -> pin one bar, offset the others with the head-height token (HF-S4).
