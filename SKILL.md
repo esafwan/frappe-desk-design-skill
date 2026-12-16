@@ -1,0 +1,138 @@
+---
+name: happiol-desk-design
+description: Product-designer method for planning, judging, architecting and verifying every Happiol (Frappe v16) desk surface - workspace, number cards, charts, shortcuts, list view, report view, form (tabs/sections/columns), dashboard, settings page, desk Page, Custom HTML Block, HTML field, Vue island, Studio page. Screenshot-first critique, a scored 11-axis rubric with a hard pass bar, IA and field-relevance rules, a build-path decision tree (native -> theme -> shared block/field component -> island -> Studio) and Happiol's one central component architecture. Use for any UI review, redesign plan, screen verdict, design spec, worker brief or before/after verification in the Happiol desk UI program. Keywords: happiol, desk design, UI review, verdict, rubric, IA, form layout, list view, workspace, custom html block, island, studio, design system, before/after.
+---
+
+# Happiol desk design
+
+The bar: a store owner who uses Stripe, Notion, Linear, Asana or Monday opens a Happiol screen and it feels
+calmer, clearer and faster than those. Default Frappe form/list/workspace look is a starting material, never
+an acceptable end state. Zero tolerance for: bad IA, irrelevant fields, dead space, imbalance, unwanted chrome,
+missing states, inconsistent styling. "Good enough for an ERP" is a FAIL.
+
+Roles (from `docs/ui-program/PROGRAM.md`): Opus plans, judges, specs and verifies; Sonnet executes. Opus never
+lowers the bar to unblock a worker; it changes the plan. This skill is used by both: Opus runs the method,
+Sonnet follows the brief and the checklists.
+
+## The loop (never skip a step, never reorder)
+
+1. **See** - capture the REAL screen first (seeded data, then empty state). No critique from code or memory.
+   Protocol: `references/process.md` §1 (bench, viewports 1440/1280/390, light + dark, file names).
+2. **Critique** - structured: what is the job of this screen, who uses it, how often, what is on it that should
+   not be, what is missing, where the eye lands first. Run `scripts/desk_probe.js` for measurable facts.
+3. **Score** - the 11-axis rubric below. Write the before score. Every axis gets evidence (a region of the
+   screenshot or a probe number), never an adjective alone.
+4. **IA plan** - field relevance triage (must / good / drop), grouping, ordering, tabs/sections/columns,
+   primary action, states. Surface rules: `references/surface-rules.md`.
+5. **Decide the build path** - decision tree below; architecture: `references/component-architecture.md`.
+6. **Build spec** - a Sonnet worker brief (`references/templates.md` §4): exact files, exact components,
+   acceptance = target scores + probe thresholds + screenshots.
+7. **Verify** - after-screenshots in the same states and viewports, probe again, re-score. Reviewer uses the
+   checklist (`references/templates.md` §3). Below the bar -> back to 4 or 6. Iterate until PASS.
+8. **Record** - verdict in `docs/ui-program/verdicts/<area>.md`, evidence in
+   `artifacts/ui-program/<area>/<screen>/` (`references/templates.md` §1-2).
+
+## Rubric (0-3 per axis, 11 axes, max 33)
+
+| # | Axis | 3 = ship | 0-1 = fail signal |
+|---|------|----------|-------------------|
+| 1 | IA | Grouping matches the user's mental model and task order; one obvious place for each thing | Grouped by data model / DocType order; things hunted for |
+| 2 | Field relevance (80/20) | Above the fold = the 20% used 80% of the time; good-to-have collapsed; drop removed | Every DocType field shown; system fields visible |
+| 3 | Primary action clarity | One primary action, top-right or end of flow, verb + object ("Add member") | Zero or several equal primaries; "Save" as the only verb on a workflow doc |
+| 4 | Intuition / learnability | New user completes the job without docs; labels are business words | Jargon, enum codes, IDs as labels, hidden required steps |
+| 5 | Help text + empty states | Every non-obvious field has one-line help; every empty view says why + one action | Blank tables, "No data", help that repeats the label |
+| 6 | Density + whitespace balance | Even rhythm, no dead zones, columns balanced, nothing cramped | Half-empty column, giant gaps, wall of fields, orphan field in a section |
+| 7 | Visual consistency | Only tokens + shared components; looks like the rest of Happiol in light and dark | Raw hex/px, one-off card, different pill/button/KPI per page |
+| 8 | KISS | Nothing on screen without a job; no duplicated info or controls | Duplicate KPIs, decorative widgets, two ways to do one thing on one screen |
+| 9 | Accessibility | AA contrast both themes, labels, focus visible, no colour-only status, 24px+ targets | Unlabeled icons, grey-on-grey, status by colour only |
+| 10 | Mobile / narrow (390px) | Single column, no horizontal page scroll, primary action reachable | Overflow, clipped tables, 3 columns squeezed |
+| 11 | Performance | First useful paint < 1.5s on bench, no layout shift, skeletons not spinners | Waterfall of calls, blank then jump, N+1 blocks |
+
+**Pass bar (all must hold):** no axis below 2; total >= 28/33; axes 1, 2, 3 and 7 at 3. Anything else is FAIL
+with a named next step. Anchors per score and how to measure each axis: `references/process.md` §3.
+
+## Field relevance triage (forms, lists, reports, workspaces)
+
+For every field/column/card ask: how often is it read or written, by whom, at which step?
+- **Must-have** - used in most visits or needed to complete the job. Above the fold, first tab.
+- **Good-to-have** - occasional, power users, audit. Collapsed section, later tab, or the sidebar/"More".
+- **Drop** - system internals, duplicates, never-set, derivable. `hidden: 1` / remove from view / delete.
+Above-the-fold budget at 1440x900: forms <= 8 must-have inputs, lists <= 6 columns, workspaces <= 5 KPIs.
+When in doubt, move it down, not up. Every field that stays earns its place in the verdict table.
+
+## Build-path decision tree (prefer the earliest rung that reaches a 3)
+
+```
+Can stock Frappe do it with config? (field order, sections, depends_on, list settings, number card, chart,
+  shortcut, report columns, workspace layout)                                         -> 1 NATIVE CONFIG
+ no / still below 3 because of LOOK only?  -> token or Frappe-literal patch in the
+   foundation layer (la_tokens.json -> gen-tokens; never per-page CSS)                -> 2 THEME
+ needs custom content inside desk chrome (status panel, KPI strip, callout, preview)?
+   -> exists in la.page.* / la.ui registry?  use it                                  -> 3a SHARED COMPONENT
+   -> not yet: add ONE component to the shared library, then use it                  -> 3b NEW SHARED COMPONENT
+   rendered via: Custom HTML Block (workspace) | HTML field (form) | desk Page body
+ needs real interactivity / state / reactivity (builders, editors, multi-step, live preview)?
+   -> Vue island (frontend/src/islands/<name>) mounted by mount_island,
+      a "Frappe UI" Page, or a "Vue Component" field                                 -> 4 ISLAND
+ a whole standalone app surface (portal-like, own routing, drag-drop layout)?        -> 5 STUDIO PAGE
+```
+Rules: never fork a stock view to restyle it (rung 2 instead); never write a one-off block/field markup
+(rung 3b first); an island must import shared `src/ui/La*` components and the generated preset; any rung
+>= 3 must state in the spec why the lower rung cannot reach a 3. Details: `references/decision-tree.md`.
+
+## Central component architecture (one look everywhere)
+
+One chain, no parallel systems:
+`Frappe Espresso vars -> la_tokens.json -> gen-tokens.mjs -> la-tokens.css + la_foundation.css + tailwind.preset.js`
+`-> shared render library (la.page.* builders + .la-* primitives CSS; La* Vue components mirror the same contract)`
+`-> surfaces (Custom HTML Block thin mount | HTML field | desk Page | island | Studio)`.
+
+Hard rules: tokens only (no hex, px, numeric weights/radii outside generated files); one component per concept
+(one KPI, one pill, one empty state, one table); a block/field/page renders through the library, never its
+own markup + `<style>`; dark mode inherited from `[data-theme]` only. Known gaps to close (shadow-root CSS for
+blocks, `_late*` CSS files, duplicated `esc/pill`, HTML-field markup, Studio token loading) and where new
+shared code goes: `references/component-architecture.md`.
+
+## Surface quick rules (full rules: `references/surface-rules.md`)
+
+- **Form**: job-first first tab; 2 columns max for inputs (3 only for read-only summaries); a section has >= 3
+  fields or a strong semantic reason; tabs only when > ~20 visible fields or distinct jobs/roles, max 5;
+  good-to-have in collapsible sections; progressive disclosure via `depends_on`; no orphan field; read-only
+  computed facts go to a summary strip, not disabled inputs.
+- **List**: title + status indicator + 2-4 decision columns; standard filters <= 3, the rest via saved views;
+  meaningful bulk actions only; row opens the record; empty list = why + create action.
+- **Report**: filters in one row, defaults that return useful data, KPI summary row above, table fills its
+  card, chart only when a trend/comparison matters, no clipped axes.
+- **Workspace**: hero KPI band (3-5, one row) -> needs-attention -> primary actions (create/do) -> links;
+  no empty cards, no link dumps, no more than 2 charts, nothing a user cannot act on.
+- **Settings**: grouped by outcome ("Messaging", "Earning") not by field type; each group says what it changes;
+  safe defaults; dangerous switches isolated with consequence text; show current state before controls.
+- **Dashboard / desk Page**: one question per page, answer first (KPIs), then why (chart), then what (table/
+  actions); page shell `la.page.shell` or the island page; max width token.
+
+## Copy (full rules: `references/copy-rules.md`)
+
+Sentence case, business words, verbs on buttons, no enum codes or DocType names as UI text, numbers formatted by
+`la.orgFormat`. Empty state = what this is + why it is empty + one action. Help text = consequence or example,
+never a restatement of the label. All strings through `__()`.
+
+## Escalation (workers -> Opus)
+
+Escalate on: design ambiguity, any rubric axis that cannot reach 3 within the chosen build rung, a reviewer
+REJECT twice, a blocker > 10 minutes, a need for a new token or a new shared component, any change to a
+stock Frappe class selector. Format: `references/templates.md` §5.
+
+## References (load on demand)
+
+| File | Load when |
+|------|-----------|
+| `references/process.md` | Capturing screenshots, scoring, measuring each axis, iterating |
+| `references/surface-rules.md` | Planning any specific surface's IA/layout |
+| `references/decision-tree.md` | Choosing the build path, extension points per rung |
+| `references/component-architecture.md` | Any build at rung 2+, adding a shared component, closing gaps |
+| `references/templates.md` | Writing a verdict, evidence, review, worker brief or escalation |
+| `references/anti-patterns.md` | Critiquing; naming what is wrong fast |
+| `references/benchmarks.md` | Looking for the better pattern (Stripe, Notion, Linear, Asana, Monday, Attio) |
+| `references/copy-rules.md` | Labels, help text, empty states, errors, buttons |
+| `references/research/0N-*.md` | Sourced vendor/Frappe research behind the rules (Stripe, Notion/Linear/Attio, Asana/Monday, loyalty CRMs, form practice, v16 desk limits); open one file when you need the citation |
+| `scripts/desk_probe.js` | Measuring a live screen (run in the page via Playwright/browser evaluate); `scripts/probe_selftest.cjs` checks it |

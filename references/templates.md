@@ -1,0 +1,128 @@
+# Templates
+
+## 1. Per-screen verdict (`docs/ui-program/verdicts/<area>.md`)
+
+One file per area; one `##` block per screen, newest iteration on top inside the block. Keep it factual.
+
+```markdown
+## <Screen title> (`<route>`)  -  <PASS | FAIL | IN PROGRESS>
+
+- Catalog id: `<area>/<screen>` | Surface: form | list | report | workspace | settings | page | block | island | studio
+- Job: <role> comes here to <verb> <object>, <frequency>.
+- Evidence: `artifacts/ui-program/<area>/<screen>/` (before.png, after.png, after-dark.png, after-390.png, empty-*.png, probe-*.json)
+- Bench / commit: <bench>@<site>, happiol <sha>
+
+### Score
+| Axis | Before | After | Evidence (region / probe) |
+|------|--------|-------|---------------------------|
+| 1 IA | 1 | 3 | Fields regrouped by task: Identity / Contact / Programme |
+| 2 Field relevance | 0 | 3 | fields_above_fold 23 -> 7 |
+| 3 Primary action | ... | ... | ... |
+| 4 Learnability | | | |
+| 5 Help + empty | | | |
+| 6 Density/balance | | | |
+| 7 Consistency | | | |
+| 8 KISS | | | |
+| 9 A11y | | | |
+| 10 Narrow | | | |
+| 11 Performance | | | |
+| **Total** | 12 | 30 | Bar: >= 28, none < 2, axes 1/2/3/7 = 3 |
+
+### Critique (before)
+- First glance: ...
+- Wrong: ... (each item: what, where, why it hurts the job)
+- Missing: ...
+
+### Field triage
+| Field / column / card | Decision | Where now | Reason |
+|-----------------------|----------|-----------|--------|
+| mobile_no | must | Tab 1, col 1, row 2 | used every visit to find the member |
+| naming_series | drop | hidden | system internal |
+
+### Decision
+- Build rung: 1 native | 2 theme | 3a/3b shared component | 4 island | 5 studio - why not lower: ...
+- Components used: la.page.kpiHtml, ... | New shared components: none / <name> (approved by Opus <date>)
+
+### Iterations
+- it1 <date>: FAIL 24/33 (axis 6 = 1: right column empty below row 3) -> reflow to one column for "Notes".
+- it2 <date>: PASS 30/33.
+
+### Open follow-ups
+- ...
+```
+
+## 2. Before/after evidence (`artifacts/ui-program/<area>/<screen>/`)
+
+```
+before.png            1440x900 viewport, seeded, light
+before-full.png       full page, seeded, light
+empty-before.png      empty state (if the surface has one)
+probe-before.json     scripts/desk_probe.js output at 1440 (+ "narrow" key at 390)
+after.png / after-full.png / after-dark.png / after-390.png / empty-after.png / probe-after.json
+NOTES.md              optional: 3-6 bullet captions pointing at regions ("top-right: one primary 'Add member'")
+```
+Same seed, same record, same viewport, same role, same zoom for before and after. Crop nothing. When reporting
+to the user: show before and after side by side (`screenshot-grid` skill) with the score delta in the caption.
+
+## 3. Reviewer checklist (Opus reviewer; also the worker's self-check)
+
+Gate (any "no" = REJECT, name the item):
+- [ ] Real screenshots exist for every required state and viewport, same seed as before.
+- [ ] Every rubric axis scored with evidence; the pass bar holds.
+- [ ] Field triage table covers every visible field/column/card; no must-have below the fold at 1440.
+- [ ] Exactly one primary action, verb + object, visible at the fold.
+- [ ] No dead zone > 1/4 viewport; columns balanced; no orphan field or one-field section.
+- [ ] Every empty/loading/error state designed (copy rules met).
+- [ ] Only tokens and shared components; probe `inline_styles` and `raw_colors` = 0 in changed regions; no new
+      `!important`, hex, px, `.btn`/`.form-control`/Frappe-class selector outside the foundation.
+- [ ] Dark screenshot has equal quality (contrast, borders visible, charts readable).
+- [ ] 390px: no horizontal page scroll, primary action reachable.
+- [ ] Copy: sentence case, business words, no enum codes/IDs, help is consequence/example, all `__()`.
+- [ ] Shared component changed? Every screen in its `users` list re-shot and still passes.
+- [ ] Build rung is the lowest that reaches 3; justification written for rung >= 3.
+- [ ] Tests/guards pass: `gen-tokens.mjs --check`, raw colour test, unit tests for new builders/models.
+- [ ] Commit hygiene per workspace rules (identity, no attribution).
+Verdict words: APPROVE, APPROVE WITH CHANGES (list, small, worker applies without re-review), REJECT (list).
+
+## 4. Sonnet worker brief
+
+```markdown
+# Brief: <area>/<screen> - <one-line goal>
+Model: the worker model in PROGRAM.md. Escalate to Opus per "Escalation" below; do not improvise design.
+
+## Context
+- Screen: <route>, surface <type>, job: <job sentence>.
+- Before evidence: artifacts/ui-program/<area>/<screen>/before.png (score <n>/33). Verdict: docs/ui-program/verdicts/<area>.md#<anchor>
+- Bench: <bench> (yours alone), site <site>, base branch origin/integration/master-2 (fetch first), worktree <path>, branch <name>.
+
+## Target (the spec - follow exactly)
+1. Layout: <tab/section/column plan as a list, field by field, or block order for a workspace>
+2. Fields: hide <list>; move <list>; new help text: <field>: "<copy>"; labels: <old> -> <new>
+3. Components: use <la.page.x / LaY>; no new markup. (Or: add shared component <name> per component-architecture.md procedure.)
+4. States: empty copy "<text>" + action "<label>" -> <route>; loading = skeleton kind <k>.
+5. Build rung: <n>. Files you may touch: <explicit list>. Files you must not touch: hooks.py regions not yours, la_tokens.json (ask), other lanes' files.
+
+## Acceptance
+- Rubric target: axes <list> = 3, total >= <n>; probe: fields_above_fold <= <n>, primary_buttons = 1, h_overflow_390 = false, inline_styles = 0, raw_colors = 0.
+- Screens: after.png, after-dark.png, after-390.png, empty-after.png, probe-after.json in the evidence folder.
+- Guards: `node happiol/frontend/scripts/gen-tokens.mjs --check`; <tests>.
+- Report back: commit sha, evidence paths, self-checklist (templates.md §3) with any "no" explained.
+
+## Escalation
+Stop and escalate (format §5) on: ambiguity in this spec, an axis you cannot get to target, need for a new
+token/component/Frappe-class selector, any blocker > 10 min, reviewer REJECT twice.
+```
+
+## 5. Escalation (worker -> Opus)
+
+```markdown
+ESCALATION <area>/<screen> <date-time>
+Type: ambiguity | axis-blocked | new-token | new-component | frappe-selector | blocker>10m | reject-x2
+What I tried: <1-3 bullets with evidence paths>
+Where it fails: <axis / probe number / screenshot region>
+Options I see: A) ... B) ... (cost, risk)
+Need from Opus: <a decision | a revised spec | approval>
+```
+Opus answers with a revised brief section (never "lower the target"), or re-plans the screen. Opus rules:
+decide within the same steward tick; record the decision in the verdict's Iterations list; if the answer
+creates a shared component or token, it becomes its own brief and blocks the screen.
