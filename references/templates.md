@@ -10,7 +10,7 @@ One file per area; one `##` block per screen, newest iteration on top inside the
 - Catalog id: `<area>/<screen>` | Surface: form | list | report | workspace | settings | page | block | island | studio
 - Job: <role> comes here to <verb> <object>, <frequency>.
 - Page type: form | list | report | workspace | settings | page | island-page | studio (baseline `docs/ui-program/baselines/<type>-<width>.json`)
-- Evidence: `artifacts/ui-program/<area>/<screen>/` (before.png, after.png, after-dark.png, after-1024.png, after-390.png, after-scrolled.png, empty-*.png, probe-*.json, fingerprint-diff.txt)
+- Evidence: `artifacts/ui-program/<area>/<screen>/` (before.png, after.png, after-1440-dark.png (touch: after-1024-dark.png, after-390-dark.png), after-1024.png, after-390.png, after-scrolled.png, after-focus-<w>[-dark].png + .json, empty-*.png, probe-*.json, meta.json, fingerprint-diff.txt)
 - Bench / commit: <bench>@<site>, happiol <sha>
 
 ### Score
@@ -74,7 +74,7 @@ before-full.png       full page, seeded, light
 empty-before.png      empty state (if the surface has one)
 before-1024.png       1024x768 viewport (scroll/overflow standing check)
 probe-before-{1440,1024,390}.json   scripts/desk_probe.js output per viewport (hard_fails, scroll, design, tokens, fingerprint)
-after.png / after-full.png / after-dark.png / after-1024.png / after-390.png / after-scrolled.png / empty-after.png
+after.png / after-full.png / after-1440-dark.png (touch: + after-1024-dark.png, after-390-dark.png) / after-1024.png / after-390.png / after-scrolled.png / after-focus-<w>.png+json / empty-after.png / meta.json (bench_state.sh)
 probe-after-{1440,1024,390}.json
 meta.json             before captured first: `git rev-parse HEAD` + dirty-file list at capture time; lane first-commit sha
 after_check.txt       output of scripts/after_check.sh <dir> <repo> <first-commit> (must end `after_check OK`)
@@ -89,7 +89,9 @@ to the user: show before and after side by side (`screenshot-grid` skill) with t
 
 Gate (any "no" = REJECT, name the item):
 - [ ] Real screenshots exist for every required state and viewport, same seed as before.
-- [ ] Probe has no HF-E0 and every screenshot was opened and described; `after_check.sh` ends OK; the full RB-2 set exists (1440/1024/390 light, 1440 dark, scrolled, role shots).
+- [ ] Probe has no HF-E0 (set `__la_probe_opts` with `route` and `expect`) and every screenshot was opened and described; `after_check.sh` ends OK; the full RB-2 set exists (1440/1024/390 light, dark cells per profile, scrolled, focus, role shots).
+- [ ] Dark is a real dark page (probe `theme.dark_applied`; touch surfaces by OS emulation), contrast AA in both themes (no HF-A1), touch targets >= 44px (no HF-T1), a visible focus ring (no HF-A2).
+- [ ] `meta.json` from `bench_state.sh`: clean app tree, no pending patches or stale doctypes, assets built, head in the branch.
 - [ ] Every rubric axis scored with evidence; the pass bar holds.
 - [ ] Standing checks recorded before and after; probe `hard_fails` is `[]` at 1440 and 1024 (or each remaining
       item is a signed-off false positive with screenshot); `fingerprint_diff.cjs` exits 0 against the type baseline.
@@ -133,7 +135,7 @@ Model: the worker model in PROGRAM.md. Escalate to Opus per "Escalation" below; 
 - Rubric target: axes <list> = 3, total >= <n>; probe: fields_above_fold <= <n>, primary_buttons = 1, inline_styles = 0, raw_colors = 0.
 - Standing checks: `hard_fails` = [] in probe-after-1440.json and probe-after-1024.json; h_overflow false at 390;
   `node scripts/fingerprint_diff.cjs docs/ui-program/baselines/<type>-1440.json probe-after-1440.json` exits 0 (save output as fingerprint-diff.txt).
-- Screens: after.png, after-dark.png, after-1024.png, after-390.png, after-scrolled.png, empty-after.png, probe-after-*.json in the evidence folder.
+- Screens: after.png, after-1440-dark.png (touch: after-1024-dark.png, after-390-dark.png), after-focus-<w>.png, meta.json, after-1024.png, after-390.png, after-scrolled.png, empty-after.png, probe-after-*.json in the evidence folder.
 - Guards: `node happiol/frontend/scripts/gen-tokens.mjs --check`; <tests>.
 - Report back: commit sha, evidence paths, self-checklist (templates.md §3) with any "no" explained.
 

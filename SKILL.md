@@ -154,5 +154,7 @@ stock Frappe class selector. Format: `references/templates.md` §5.
 | `references/research/0N-*.md` | Sourced vendor/Frappe research behind the rules (Stripe, Notion/Linear/Attio, Asana/Monday, loyalty CRMs, form practice, v16 desk limits); open one file when you need the citation |
 | `scripts/desk_probe.js` | Measuring a live screen (run in the page via Playwright/browser evaluate): rubric facts, `hard_fails`, scroll/design/token/fingerprint sections |
 | `scripts/fingerprint_diff.cjs` | Layout consistency: compare screens of one page type against `docs/ui-program/baselines/<page-type>-<width>.json` |
-| `scripts/after_check.sh` | Last step of every lane: evidence guard (HF-E0 rule, identical pairs, stale befores, dirty tree) |
+| `scripts/after_check.sh` | Last step of every lane: evidence guard (identical/byte-duplicate PNGs, missing cells per profile, dark not applied, HF-E0/route/expect, focus capture, `meta.json` integrity, stale befores, dirty tree); `--profile desk|touch`, `--no-before` |
+| `scripts/focus_capture.cjs` | HF-A2: Tab to the first control and the primary action, screenshot, measure the focus indicator and its 3:1 contrast (`after-focus-<w>.png` + JSON) |
+| `scripts/bench_state.sh` | Capture integrity: writes `meta.json` (app head/dirty, pending patches, stale doctypes, asset staleness) right before the first `after*` shot |
 | `scripts/probe_selftest.cjs` | After changing either script (fixtures for every hard fail and a clean screen with none) |

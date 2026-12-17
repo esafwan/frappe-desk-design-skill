@@ -9,8 +9,14 @@
 // Capture protocol (HF-S5): load /app once, wait idle, set window.__la_probe_since = performance.now(), navigate by
 // frappe.set_route, settle, then probe. Hard-loading each screen charges the desk shell boot to it (cls_shell, reported apart).
 // The probe scrolls the window to 400px and back to read sticky bars; run it after taking screenshots.
+// Options (set before page.evaluate; contract in docs/ui-program/specs/probe-gaps-spec.md):
+//   window.__la_probe_opts = { route, expect, expect_min, state: "ok"|"empty"|"error", root, touch }
+// `__la_probe_route` and `__la_probe_since` keep working. Non-desk pages (counter #app, guest cards, web pages) get a root via P1.
 (() => {
-	const vw = innerWidth, vh = innerHeight;
+	const opts = Object.assign({}, window.__la_probe_opts || {});
+	if (!opts.route && window.__la_probe_route) opts.route = window.__la_probe_route;
+	const stateDeclared = opts.state || "ok";
+	const vw = innerWidth, vh = innerHeight, de = document.documentElement;
 	const visible = (el) => {
 		if (!el || !el.getClientRects().length) return false;
 		const s = getComputedStyle(el);
@@ -18,8 +24,20 @@
 	};
 	const rect = (el) => el.getBoundingClientRect();
 	const area = (el) => { const r = rect(el); return r.width * r.height; };
-	// Desk keeps every visited page in the DOM; the current one is the largest visible main section.
-	const main = [...document.querySelectorAll(".layout-main-section")].filter(visible).sort((a, b) => area(b) - area(a))[0] || document.body;
+	// P1 screen root. Desk keeps every visited page in the DOM; the current one is the largest visible main section.
+	// Chain: opts.root -> .layout-main-section -> #app (with visible children) -> guest card -> web page wrapper -> body.
+	const [main, rootUsed] = (() => {
+		if (opts.root) { const n = document.querySelector(opts.root); if (n && visible(n)) return [n, opts.root]; }
+		const lm = [...document.querySelectorAll(".layout-main-section")].filter(visible).sort((a, b) => area(b) - area(a))[0];
+		if (lm) return [lm, ".layout-main-section"];
+		const app = document.querySelector("#app");
+		if (app && visible(app) && [...app.children].some(visible)) return [app, "#app"];
+		for (const sel of ["main.la-guest__card", ".la-guest__card", ".page-content-wrapper"]) {
+			const n = [...document.querySelectorAll(sel)].filter(visible)[0];
+			if (n) return [n, sel];
+		}
+		return [document.body, "body"];
+	})();
 	// Walk light DOM + open shadow roots (Custom HTML Blocks render in shadow roots).
 	const all = (root, sel, out = []) => {
 		root.querySelectorAll(sel).forEach((n) => out.push(n));
@@ -28,6 +46,48 @@
 	};
 	const sample = (arr, f, n = 8) => arr.slice(0, n).map(f);
 	const label = (el) => (el.getAttribute("data-fieldname") || el.className || el.tagName).toString().slice(0, 60);
+
+	// ---- Colour helpers (A1, P3): WCAG 2.x relative luminance, alpha compositing, background walk ----------
+	const cctx = (() => { try { return Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true }); } catch (e) { return null; } })();
+	const colorCache = new Map();
+	// Any CSS colour string -> [r, g, b, a] (a in 0..1). Fast path for rgb()/rgba(); canvas handles color(), oklch, color-mix output.
+	const parseColor = (str) => {
+		if (colorCache.has(str)) return colorCache.get(str);
+		let out = null;
+		const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/.exec(str);
+		if (m) out = [+m[1], +m[2], +m[3], m[4] == null ? 1 : (m[5] ? +m[4] / 100 : +m[4])];
+		else if (str === "transparent") out = [0, 0, 0, 0];
+		else if (cctx) {
+			try {
+				cctx.clearRect(0, 0, 1, 1); cctx.fillStyle = "#010203"; cctx.fillStyle = str; cctx.fillRect(0, 0, 1, 1);
+				const d = cctx.getImageData(0, 0, 1, 1).data; out = [d[0], d[1], d[2], d[3] / 255];
+			} catch (e) { out = null; }
+		}
+		colorCache.set(str, out); return out;
+	};
+	const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+	const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+	const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+	const over = (top, base) => { const a = top[3]; return [top[0] * a + base[0] * (1 - a), top[1] * a + base[1] * (1 - a), top[2] * a + base[2] * (1 - a), 1]; };
+	const rgbStr = (c) => "rgb(" + c.slice(0, 3).map(Math.round).join(", ") + ")";
+	const parentOf = (n) => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+	// Effective opaque background under el: composite layers upwards until the first opaque one. `unknown` on image/backdrop layers.
+	const bgOf = (el) => {
+		const layers = []; let unknown = false;
+		for (let n = el; n; n = parentOf(n)) {
+			const s = getComputedStyle(n);
+			if (s.backgroundImage !== "none" || (s.backdropFilter && s.backdropFilter !== "none")) { unknown = true; break; }
+			const c = parseColor(s.backgroundColor);
+			if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+		}
+		if (unknown) return { unknown: true };
+		let base = [255, 255, 255, 1];
+		for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base);
+		return { c: base };
+	};
+	const opacityOf = (el) => { let o = 1; for (let n = el; n; n = parentOf(n)) o *= Number(getComputedStyle(n).opacity); return o; };
+	const anc = (el, test) => { for (let n = el; n; n = parentOf(n)) if (test(n)) return true; return false; };
+	const cssPath = (el) => (el.tagName || "").toLowerCase() + (el.id ? "#" + el.id : "") + (el.classList && el.classList.length ? "." + [...el.classList].slice(0, 2).join(".") : "");
 
 	// Form fields
 	const SKIP = /^(Section Break|Column Break|Tab Break|HTML|Heading|Fold|Button|Vue Component)$/;
@@ -69,7 +129,94 @@
 	const nameOf = (el) => (el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("aria-labelledby")
 		|| (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`) && "label") || el.getAttribute("placeholder") || el.innerText || el.value || "").trim();
 	const unlabeled = interactive.filter((el) => !nameOf(el));
-	const small = interactive.filter((el) => { const r = rect(el); return r.width > 0 && (r.width < 24 || r.height < 24) && !el.matches("[type=checkbox], [type=radio]") && !el.closest("p, li, td"); });
+	// T1 target filter (shared by desk `small_targets` and touch `touch_targets`), then A1 contrast below.
+	const touchSurface = typeof opts.touch === "boolean" ? opts.touch
+		: /^\/(counter|in|r|m|o|visit|app[-_]member)(\/|$)/.test(location.pathname) || /^\/api\/method\/happiol\.unsubscribe/.test(location.pathname) || !!document.querySelector("body.la-guest");
+	const labelsOf = (el) => { try { return el.labels ? [...el.labels] : []; } catch (e) { return []; } };
+	const effBox = (el) => {
+		const r = rect(el); let l = r.left, t = r.top, rr = r.right, b = r.bottom;
+		if (el.matches("input, select, textarea")) labelsOf(el).forEach((lb) => { const q = rect(lb); if (q.width && q.height) { l = Math.min(l, q.left); t = Math.min(t, q.top); rr = Math.max(rr, q.right); b = Math.max(b, q.bottom); } });
+		return { w: rr - l, h: b - t };
+	};
+	const inlineTarget = (el) => {
+		if (!el.matches("a, button") || !/^(inline|inline-block)$/.test(getComputedStyle(el).display)) return false;
+		let blk = el.parentElement;
+		while (blk && /^(inline|contents)/.test(getComputedStyle(blk).display)) blk = blk.parentElement;
+		if (!blk || /flex|grid/.test(getComputedStyle(blk).display)) return false; // flex/grid children are standalone items, not sentence-inline
+		const other = ((blk.innerText || "").length - (el.innerText || "").length);
+		return other >= 20;
+	};
+	const TARGET_SEL = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem]";
+	const sx0 = scrollX, sy0 = scrollY;
+	const targetsRaw = all(main.closest("body") || document, TARGET_SEL).filter(visible).filter((el) => {
+		if (el.matches("input[type=hidden]") || anc(el, (n) => n.matches && n.matches("[aria-hidden=true], [inert], .sr-only"))) return false;
+		const s = getComputedStyle(el);
+		if (/^rect\(0(px)?[, ]/.test(s.clip) || /inset\((50|100)%/.test(s.clipPath)) return false;
+		const r = rect(el);
+		if (r.width <= 1 || r.height <= 1) return false;
+		const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+		if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) { el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); }
+		const r2 = rect(el), x = r2.left + r2.width / 2, y = r2.top + r2.height / 2;
+		const rootNode = el.getRootNode(), hit = (rootNode.elementFromPoint ? rootNode : document).elementFromPoint(x, y);
+		if (!hit) return false;
+		return hit === el || el.contains(hit) || hit.contains(el) || labelsOf(el).some((lb) => lb.contains(hit));
+	});
+	scrollTo(sx0, sy0);
+	const targets = targetsRaw.filter((el) => !inlineTarget(el));
+	const small = targets.filter((el) => { const b = effBox(el); return b.w < 24 || b.h < 24; });
+	const touchSmall = touchSurface ? targets.filter((el) => { const b = effBox(el); return b.w < 43.99 || b.h < 43.99; }) : [];
+	const touch_targets = touchSurface ? { checked: targets.length, below_44: touchSmall.length,
+		samples: touchSmall.slice(0, 10).map((el) => { const b = effBox(el); return { sel: cssPath(el), text: ((el.innerText || el.value || el.getAttribute("aria-label") || "") + "").trim().slice(0, 30), w: Math.round(b.w), h: Math.round(b.h) }; }) } : null;
+
+	// ---- A1 computed contrast (WCAG 2.x AA) ----------------------------------------------------------------
+	const contrast = { checked: 0, unknown: 0, fails: [] };
+	{
+		const SKIPTAG = /^(STYLE|SCRIPT|NOSCRIPT|TEMPLATE|IMG|OPTION)$/;
+		const cand = [];
+		for (const el of [main, ...all(main, "*")]) {
+			if (cand.length >= 1500) break;
+			if (SKIPTAG.test(el.tagName) || el.namespaceURI === "http://www.w3.org/2000/svg" || !visible(el)) continue;
+			const hasText = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+			const ph = el.matches("input, textarea") && el.getAttribute("placeholder") && !el.value && !el.matches("[type=hidden],[type=checkbox],[type=radio],[type=file],[type=button],[type=submit]");
+			if (hasText || ph) cand.push({ el, ph: !!ph });
+		}
+		const seen = new Map();
+		cand.forEach(({ el, ph }) => {
+			if (anc(el, (n) => n.matches && n.matches(":disabled, [aria-disabled=true], .disabled, .sr-only, .sr-only-focusable:not(:focus)"))) return;
+			if (anc(el, (n) => n.nodeType === 1 && getComputedStyle(n).visibility === "hidden")) return;
+			if (el.closest && el.closest("svg")) return;
+			const r = rect(el);
+			if (r.width <= 0 || r.height <= 0 || r.right + scrollX <= 0 || r.bottom + scrollY <= 0 || r.left + scrollX >= de.scrollWidth || r.top + scrollY >= de.scrollHeight) return;
+			const op = opacityOf(el); if (op <= 0) return;
+			const s = getComputedStyle(el);
+			const fg0 = parseColor(ph ? getComputedStyle(el, "::placeholder").color : s.color); if (!fg0) return;
+			const bg = bgOf(el);
+			if (bg.unknown) { contrast.unknown++; return; }
+			const fg = over([fg0[0], fg0[1], fg0[2], fg0[3] * op], bg.c);
+			const px = parseFloat(s.fontSize), wt = Number(s.fontWeight) || (s.fontWeight === "bold" ? 700 : 400);
+			const need = (px >= 24 || (px >= 18.66 && wt >= 700)) ? 3 : 4.5;
+			contrast.checked++;
+			const q = ratio(fg, bg.c);
+			if (q + 1e-9 >= need) return;
+			const key = rgbStr(fg) + "|" + rgbStr(bg.c) + "|" + need;
+			if (seen.has(key)) { seen.get(key).count++; return; }
+			const f = { sel: cssPath(el), text: ((ph ? el.getAttribute("placeholder") : el.textContent) || "").trim().replace(/\s+/g, " ").slice(0, 30), fg: rgbStr(fg), bg: rgbStr(bg.c), ratio: Math.round(q * 100) / 100, need, px: Math.round(px * 10) / 10, weight: wt, count: 1 };
+			seen.set(key, f); contrast.fails.push(f);
+		});
+		contrast.fails.sort((a, b) => a.ratio - b.ratio); contrast.fails = contrast.fails.slice(0, 25);
+	}
+	// WCAG 1.4.11 control boundary: report only (T4 open item).
+	const control_boundary = { checked: 0, below_3: 0, samples: [] };
+	all(main, "input:not([type=hidden]), select, textarea, .form-control").filter(visible).filter((el) => !el.matches("[type=checkbox], [type=radio]") && !anc(el, (n) => n.matches && n.matches("[aria-hidden=true], .sr-only"))).slice(0, 300).forEach((el) => {
+		const par = el.parentElement && bgOf(el.parentElement); if (!par || par.unknown) return;
+		const s = getComputedStyle(el), best = [];
+		const bc = parseColor(s.borderTopColor);
+		if (bc && parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle !== "none" && bc[3] > 0) best.push(ratio(over(bc, par.c), par.c));
+		const own = bgOf(el); if (!own.unknown) best.push(ratio(own.c, par.c));
+		control_boundary.checked++;
+		const q = Math.max(...best, 1);
+		if (q < 3) { control_boundary.below_3++; if (control_boundary.samples.length < 8) control_boundary.samples.push({ sel: cssPath(el), ratio: Math.round(q * 100) / 100 }); }
+	});
 
 	// Copy: enum codes, snake_case and record IDs in visible text
 	const ENUM = /\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b|\b[a-z]+(?:_[a-z0-9]+){1,}\b|\b[A-Z]{2,}-[A-Z0-9]+-\d{3,}\b/g;
@@ -93,44 +240,111 @@
 	leaves.forEach((r) => { if (r.top > bottom) gap = Math.max(gap, r.top - bottom); bottom = Math.max(bottom, r.bottom); });
 
 	// ---- HF-E0 page not rendered: a crashed/blocked page must never be measured or passed -------------
-	// Set window.__la_probe_route = "List/Loyalty Member/List" (or "app/loyalty-member") before probing to also check the route.
+	// Set window.__la_probe_opts = { route, expect, state, ... } before probing (see header). `route` is the requested route.
 	const e0 = [];
 	const ERR = /server error|not permitted|insufficient permission|not found|traceback|uncaught|something went wrong/i;
 	[...document.querySelectorAll(".modal.show, .modal.in")].filter(visible).forEach((m) => {
 		const t = (m.innerText || "").trim().replace(/\s+/g, " ");
 		if (ERR.test(t) || m.querySelector(".msgprint, .msgprint-dialog")) e0.push("modal: " + t.slice(0, 80));
 	});
-	if (main === document.body) e0.push("no visible .layout-main-section");
-	else {
+	const rootArea = Math.max(area(main), 1);
+	if (rootUsed === "body") {
+		if (!(document.body.innerText || "").trim()) e0.push("no visible screen root");
+	} else {
 		const mt = (main.innerText || "").trim();
-		// Island/custom pages render outside .layout-main-section: blank only if the whole visible page body is empty too.
-		const pg = [...document.querySelectorAll(".page-container")].filter(visible).sort((a, b) => area(b) - area(a))[0];
-		const body = pg ? [...pg.children].filter((c) => !c.matches(".page-head, .page-head-content")) : [];
-		const shadowText = (c) => [c, ...c.querySelectorAll("*")].some((n) => n.shadowRoot && (n.shadowRoot.textContent || "").trim().length > 20);
-		const bodyHas = body.some((c) => visible(c) && ((c.innerText || "").trim() || shadowText(c) || c.querySelector("canvas, svg, img, input, select, table, .frappe-control, .datatable")));
-		if (!mt && !bodyHas && !main.querySelector("canvas, svg, img, input, select, table, .frappe-control, .datatable")) e0.push("blank main section");
-		if (mt.length < 400 && /page .*not found|^not found|404|does not exist/i.test(mt)) e0.push("not found: " + mt.replace(/\s+/g, " ").slice(0, 60));
+		if (rootUsed === ".layout-main-section") {
+			// Island/custom pages render outside .layout-main-section: blank only if the whole visible page body is empty too.
+			const pg = [...document.querySelectorAll(".page-container")].filter(visible).sort((a, b) => area(b) - area(a))[0];
+			const body = pg ? [...pg.children].filter((c) => !c.matches(".page-head, .page-head-content")) : [];
+			const shadowText = (c) => [c, ...c.querySelectorAll("*")].some((n) => n.shadowRoot && (n.shadowRoot.textContent || "").trim().length > 20);
+			const bodyHas = body.some((c) => visible(c) && ((c.innerText || "").trim() || shadowText(c) || c.querySelector("canvas, svg, img, input, select, table, .frappe-control, .datatable")));
+			if (!mt && !bodyHas && !main.querySelector("canvas, svg, img, input, select, table, .frappe-control, .datatable")) e0.push("blank main section");
+		}
+		if (stateDeclared !== "error" && mt.length < 400 && /page .*not found|^not found|404|does not exist/i.test(mt)) e0.push("not found: " + mt.replace(/\s+/g, " ").slice(0, 60));
 	}
-	const wantRoute = window.__la_probe_route;
+	// Route: desk = frappe route string; elsewhere pathname (+query for the record, query ignored for the match).
+	const isDesk = !!(window.frappe && frappe.get_route_str && document.querySelector(".page-container"));
+	const wantRoute = opts.route || null;
+	const gotRoute = isDesk ? frappe.get_route_str() : location.pathname + location.search;
+	let routeMatch = null;
 	if (wantRoute) {
-		const norm = (x) => decodeURIComponent(String(x)).replace(/^\/?(app\/)?/, "").replace(/\/+$/, "").toLowerCase().replace(/_/g, "-").replace(/\s+/g, "-");
-		const got = (window.frappe && frappe.get_route_str) ? frappe.get_route_str() : location.pathname;
-		const a = norm(wantRoute), g = norm(got), g2 = norm(location.pathname);
-		// Desk routes can be requested as a slug path (loyalty-member/view/report) or the canonical route (List/Loyalty Member/Report).
-		const seg = String(got).split("/"), slug = (x) => norm(x), alt = [g, g2];
-		if (/^(List|Report)$/i.test(seg[0] || "") || seg[0] === "List") alt.push(slug(seg[1]) + (seg[2] && !/^list$/i.test(seg[2]) ? "/view/" + slug(seg[2]) : ""));
-		if (seg[0] === "Form") alt.push(slug(seg[1]) + "/" + slug(seg[2] || ""), seg[2] && /^new-/.test(seg[2]) ? slug(seg[1]) + "/new" : "");
-		if (/^Workspaces?$/.test(seg[0])) alt.push(slug(seg[seg.length - 1]));
-		if (seg[0] === "query-report" || seg[0] === "Report") alt.push(slug(seg.join("/")));
-		if (!alt.some((x) => x && x === a)) e0.push("route mismatch: wanted " + wantRoute + " got " + got);
+		if (!isDesk) {
+			const np = (x) => String(x).split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+			routeMatch = np(wantRoute) === np(location.pathname);
+		} else {
+			const norm = (x) => decodeURIComponent(String(x)).replace(/^\/?(app\/)?/, "").replace(/\/+$/, "").toLowerCase().replace(/_/g, "-").replace(/\s+/g, "-");
+			const got = gotRoute;
+			const a = norm(wantRoute), g = norm(got), g2 = norm(location.pathname);
+			// Desk routes can be requested as a slug path (loyalty-member/view/report) or the canonical route (List/Loyalty Member/Report).
+			const seg = String(got).split("/"), slug = (x) => norm(x), alt = [g, g2];
+			if (/^(List|Report)$/i.test(seg[0] || "") || seg[0] === "List") alt.push(slug(seg[1]) + (seg[2] && !/^list$/i.test(seg[2]) ? "/view/" + slug(seg[2]) : ""));
+			if (seg[0] === "Form") alt.push(slug(seg[1]) + "/" + slug(seg[2] || ""), seg[2] && /^new-/.test(seg[2]) ? slug(seg[1]) + "/new" : "");
+			if (/^Workspaces?$/.test(seg[0])) alt.push(slug(seg[seg.length - 1]));
+			if (seg[0] === "query-report" || seg[0] === "Report") alt.push(slug(seg.join("/")));
+			routeMatch = alt.some((x) => x && x === a);
+		}
+		if (!routeMatch) e0.push("route mismatch: wanted " + wantRoute + " got " + gotRoute);
 	}
+	// P2 expected element: each selector needs expect_min visible matches (visible() and >= 400 px2, or 3+ chars of text).
+	const expectSel = opts.expect ? [].concat(opts.expect) : [];
+	const expectMin = Number(opts.expect_min) || 1;
+	const proves = (n) => visible(n) && (area(n) >= 400 || ((n.innerText || n.textContent || "").trim().length >= 3));
+	const expectFound = {}, expectMissing = [];
+	expectSel.forEach((sel) => {
+		let n = 0; try { n = all(document, sel).filter(proves).length; } catch (e) { n = 0; }
+		expectFound[sel] = n; if (n < expectMin) expectMissing.push(sel);
+	});
+	expectMissing.forEach((sel) => e0.push("expect missing: " + sel));
+	// Designed states and loading (state_seen)
+	const ERR_STATE = '.la-pg__state--error, .la-obj__state--error, .la-obj__state--denied, [class*="__state--error"]';
+	const ERR_TEXT = /unavailable|could not load|failed to load|went wrong|not permitted|no access|do not have access/i;
+	const errEl = [...all(main, ERR_STATE), ...all(main, "[role=alert]").filter((n) => ERR_TEXT.test(n.innerText || n.textContent || ""))].filter(visible)[0];
+	const loadEl = all(main, ".la-pg__state--loading").filter(visible)[0] || all(main, "[aria-busy=true]").filter(visible).find((n) => area(n) >= 0.25 * rootArea);
+	const emptyEl = all(main, ".la-pg__state--empty, [class*='__state--empty']").filter(visible)[0];
+	const stateSeen = errEl ? "error" : loadEl ? "loading" : emptyEl ? "empty" : "ok";
+	if (errEl && stateDeclared !== "error") e0.push("designed error state: " + (errEl.innerText || errEl.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60));
+	if (loadEl) e0.push("still loading");
+	// Blank canvas: a canvas/svg/canvas-like box over 40% of the root with nothing drawn.
+	if (stateDeclared !== "empty") {
+		const hasDrawn = (n) => {
+			if (n.namespaceURI === "http://www.w3.org/2000/svg") return !!n.querySelector("path, rect, circle, text, g > *");
+			if (n.tagName === "CANVAS") {
+				try {
+					const c = n.getContext("2d"); if (!c) return true;
+					const w = Math.min(64, n.width), h = Math.min(64, n.height); if (!w || !h) return false;
+					const d = c.getImageData(Math.floor((n.width - w) / 2), Math.floor((n.height - h) / 2), w, h).data;
+					for (let i = 4; i < d.length; i += 4) if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2] || d[i + 3] !== d[3]) return true;
+					return false;
+				} catch (e) { return true; } // tainted: skip this cause
+			}
+			return [...n.children].some((c) => visible(c) && !c.matches('[class*="grid"], [class*="bg"]') && ((c.textContent || "").trim() || area(c) > 0));
+		};
+		const blank = all(main, "canvas, svg, [class*='canvas']").filter(visible).filter((n) => n !== main && !n.contains(main))
+			.filter((n) => area(n) >= 0.4 * rootArea).find((n) => !hasDrawn(n));
+		if (blank) e0.push("blank canvas: " + cssPath(blank));
+	}
+	// P3 theme record: effective background at the root's centre point (visible part).
+	const theme = (() => {
+		const r = rect(main), l = Math.max(r.left, 0), t = Math.max(r.top, 0), rr = Math.min(r.right, vw), b = Math.min(r.bottom, vh);
+		const x = Math.min(Math.max((l + rr) / 2, 0), vw - 1), y = Math.min(Math.max((t + b) / 2, 0), vh - 1);
+		const at = document.elementFromPoint(x, y) || main, bg = bgOf(at);
+		const bgc = bg.unknown ? bgOf(main) : bg;
+		const c = bgc.unknown ? null : bgc.c, L = c ? lum(c) : null;
+		return { data_theme: document.documentElement.getAttribute("data-theme"), prefers_dark: matchMedia("(prefers-color-scheme: dark)").matches,
+			page_bg: c ? rgbStr(c) : "unknown", page_bg_luminance: L == null ? null : Math.round(L * 1e4) / 1e4, dark_applied: L != null && L < 0.2 };
+	})();
+	const theme_name = document.documentElement.dataset.theme || "light";
+	const common = {
+		url: location.pathname + location.search, viewport: { w: vw, h: vh }, theme_name, theme, root_used: rootUsed,
+		route: { requested: wantRoute, resolved: gotRoute, match: routeMatch },
+		expect: expectSel.length ? { selectors: expectSel, found: expectFound, missing: expectMissing } : null,
+		expect_missing: !expectSel.length, state_declared: stateDeclared, state_seen: stateSeen,
+	};
 	if (e0.length) {
-		return { url: location.pathname + location.search, viewport: { w: vw, h: vh }, theme: document.documentElement.dataset.theme || "light",
-			hard_fails: ["HF-E0 page not rendered: " + e0.join("; ")], e0, fingerprint: null };
+		return { ...common, hard_fails: ["HF-E0 page not rendered: " + e0.join("; ")], e0, fingerprint: null };
 	}
 
 	// ---- Standing check 1: scroll and overflow -------------------------------------------------------
-	const de = document.documentElement;
 	const h_overflow = de.scrollWidth > de.clientWidth + 1;
 	const pageScrollsV = de.scrollHeight > de.clientHeight + 1;
 	// Inner scrollers that are legitimately their own container (overlays, editors, nav rails).
@@ -327,11 +541,14 @@
 		emptyWidgets.length && "HF-D2 empty widget (" + emptyWidgets.length + ")",
 		drift.length && "HF-C1 token drift (" + drift.length + " elements)",
 		rawColor.length && "HF-C1 raw colour in inline style (" + rawColor.length + ")",
+		contrast.fails.length && "HF-A1 text contrast below AA (" + contrast.fails.length + " pairs, worst " + contrast.fails[0].ratio.toFixed(2) + ":1)",
+		touch_targets && touch_targets.below_44 && "HF-T1 touch target under 44px (" + touch_targets.below_44 + ")",
 	].filter(Boolean);
 
 	return {
-		url: location.pathname + location.search, viewport: { w: vw, h: vh }, theme: document.documentElement.dataset.theme || "light",
+		...common,
 		hard_fails,
+		contrast, control_boundary, touch_targets, touch_surface: touchSurface,
 		h_overflow,
 		scroll: {
 			page_scrolls_vertically: pageScrollsV, page_scroll_width: de.scrollWidth, page_client_width: de.clientWidth,

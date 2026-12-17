@@ -12,9 +12,12 @@
 |-------|-----|------|
 | Seeded, typical | normal seed | `before.png` / `after.png` |
 | Empty | fresh site or filter that returns nothing | `empty-before.png` / `empty-after.png` |
-| Dark | user menu theme toggle or `document.documentElement.dataset.theme="dark"` | `after-dark.png` |
+| Dark | desk: `data-theme="dark"` (theme toggle). Counter, guest pages, customer app: OS emulation only (`colorScheme: "dark"`, no `data-theme`) | `after-1440-dark.png`; touch surfaces also `after-1024-dark.png`, `after-390-dark.png` |
+| Focus | Tab to the first control and the primary action (`scripts/focus_capture.cjs`) | `after-focus-<w>.png` + `.json` (+ `-dark` on touch) |
 | Mid width | viewport 1024x768 | `after-1024.png` (scroll/overflow check) |
 | Narrow | viewport 390x844 | `after-390.png` |
+
+**Required cells (standing check 5; a PNG plus a probe JSON each; a missing cell = REVISE on evidence alone):** desk = 1440, 1024, 390 light + 1440 dark. Touch (counter, public/guest, customer app) = 1440, 1024, 390 light + 1024 and 390 dark. Judging width for the focus capture: 1440 desk, 1024 counter, 390 guest/customer app.
 | Scrolled | full page after scrolling 400px (sticky bars); must differ from its unscrolled twin | `after-scrolled.png` |
 | Error / loading | throttle or a failing call, only when the surface fetches | `after-loading.png` |
 | Role | a non-admin role (Loyalty Manager / Staff) when content is role-filtered | `after-<role>.png` |
@@ -33,17 +36,26 @@ Then `node scripts/fingerprint_diff.cjs docs/ui-program/baselines/<page-type>-14
 The first screen of a type to PASS (Opus-approved) becomes its baseline: copy its probe JSON there. Changing
 a baseline is a design decision (Opus) and re-checks every screen of that type.
 
-**Evidence protocol v2 (binding, RB-2).** (1) Capture every `before*` file and `git rev-parse HEAD` plus the dirty-file
-list (`meta.json`) BEFORE the first edit. (2) Commit, then capture `after*` from the committed, clean tree. (3) Required
-set per screen: 1440/1024/390 light, 1440 dark, 1440 scrolled-400, Admin + Loyalty Manager where content is role-filtered,
-`fingerprint-diff.txt`; any missing = REVISE on evidence alone. (4) Before probing set `window.__la_probe_route` to the
-requested route (slug `loyalty-member/view/report` or canonical `List/Loyalty Member/Report`) so a redirect or crash is
-caught; if the probe returns **HF-E0**, nothing else was measured: the page did not render (Server Error / Not permitted
-modal, `msgprint` on load, blank body, "not found", wrong route). Islands mount late: retry a blank-only HF-E0 after a
-few seconds, then treat it as a crash. Open every screenshot and say what you see. (5) Run
-`scripts/after_check.sh <evidence-dir> <repo> <first-lane-commit-sha>`: it exits 1 on identical before/after bytes, a
-before file newer than the lane's first commit, a `-scrolled` shot identical to its unscrolled twin, a dirty tree, or a
-missing `fingerprint-diff.txt`. A lane cannot claim done while it refuses.
+**Evidence protocol v2 (binding, RB-2).** (1) Before the first edit capture every `before*` file, and run
+`scripts/bench_state.sh <bench-dir> <site> <app> [<app-worktree>] > meta.json` (head, dirty list, pending patches, stale
+doctypes, asset staleness). (2) Commit, migrate and build the bench, then run `bench_state.sh` again and capture `after*` from the
+committed, clean tree; `meta.json` is taken right before the first `after*` screenshot (on supertester run it through `rts`
+and copy the JSON back). (3) Required set per screen: the cells in the table above, 1440 scrolled-400, one
+`after-focus-<judging w>` capture, Admin + Loyalty Manager where content is role-filtered, `fingerprint-diff.txt` (desk); any
+missing = REVISE on evidence alone. (4) Before probing set `window.__la_probe_opts = { route, expect, state }`: `route` is the
+requested route (slug `loyalty-member/view/report`, canonical `List/Loyalty Member/Report`, or a path such as `/counter/bill`),
+`expect` a selector (or array) for the element that proves the screen rendered, `state` is `ok` (default), `empty` or `error`
+(the state the capture is meant to show; `public-referral-unknown` uses `state:"error", expect:".la-guest__card"`). The old
+`window.__la_probe_route` still works. If the probe returns **HF-E0**, nothing else was measured: the page did not render.
+Islands and the counter mount late: wait for the skeleton to leave and re-probe before treating it as a crash. Open every
+screenshot and say what you see. (5) Run `scripts/after_check.sh <evidence-dir> <app-repo> <first-lane-commit-sha>
+[--profile desk|touch] [--no-before]` (point it at the APP worktree). It exits 1 on: identical before/after bytes, a before file
+newer than the lane's first commit, a `-scrolled` twin, a dirty tree, a missing `fingerprint-diff.txt`; **and** missing matrix
+cells, any two byte-identical PNGs, a dark shot whose probe is missing or says `theme.dark_applied:false` (touch: also
+`prefers_dark:false`), a probe with HF-E0 / `route.match:false` / `expect_missing`, no focus capture at the judging width, and
+`meta.json` missing, dirty, with pending patches, stale doctypes, stale assets, or an `app_head` not in the branch. `--no-before`
+(touch profile or `new_surface:true` only) skips the before/after pairing rules and nothing else. `--lenient` only warns
+(migration aid, not accepted as evidence). A lane cannot claim done while it refuses.
 
 ## 2. Critique structure (write it before scoring)
 
@@ -89,7 +101,10 @@ native-vs-custom codes from `fingerprint_diff.cjs`; HF-D3 is a reviewer judgment
 
 | Code | Condition | Measured by |
 |------|-----------|-------------|
-| HF-E0 | **page not rendered**: visible `.modal.show` with Server Error / Not permitted / msgprint, no visible `.layout-main-section`, blank page body (shadow-root islands counted), "not found" text, or `frappe` route differs from `window.__la_probe_route`. The probe returns this and nothing else; blocks every other score and every PASS | probe `hard_fails[0]`, `e0` |
+| HF-E0 | **page not rendered or wrong page**: visible `.modal.show` with Server Error / Not permitted / msgprint / "Not found"; no visible screen root (chain: `opts.root`, `.layout-main-section`, `#app`, `.la-guest__card`, `.page-content-wrapper`, body; `root_used` recorded); blank body; `expect missing` (an `opts.expect` selector has no visible match); `designed error state` (`.la-pg__state--error`, `.la-obj__state--error/denied`, a matching `[role=alert]`) unless `state:"error"`; `still loading` (skeleton or `aria-busy` over 25% of the root); `blank canvas` (empty svg/canvas covering 40%+ of the root) unless `state:"empty"`; `route mismatch` (desk and non-desk). The probe returns this and nothing else; blocks every other score and every PASS | probe `hard_fails[0]`, `e0`, `route`, `expect` |
+| HF-A1 | text contrast below WCAG AA (4.5:1, large text 3:1), computed from composited colours in both themes; disabled controls and gradient/image backgrounds (`unknown`) are exempt | probe `contrast.fails` |
+| HF-A2 | no visible focus indicator (outline or ring under 2px / unchanged, or under 3:1 against its background) on the first control or the primary action | `focus_capture.cjs` JSON |
+| HF-T1 | touch surface: a standalone target under 44x44 CSS px (a checkbox/radio counts with its label box; inline links in a sentence and hidden inputs are not targets) | probe `touch_targets` |
 | HF-S1 | `documentElement.scrollWidth > clientWidth` at 1440 or 1024 | probe `h_overflow` |
 | HF-S2 | page scrolls vertically AND a non-overlay inner region also scrolls vertically; or scrollers nested | probe `scroll.inner_vertical`, `scroll.nested` |
 | HF-S3 | horizontal scroll inside content at >= 1024, or overflow hidden/clip cutting a table, chart, card or block | probe `scroll.inner_horizontal`, `scroll.clipped`; also **cell level**: `scrollWidth > clientWidth` on `td`, `th`, `.dt-cell__content`, `.list-row-col` (ellipsis with a `title` tooltip is a designed truncation and exempt) via `scroll.clipped_cells` |
