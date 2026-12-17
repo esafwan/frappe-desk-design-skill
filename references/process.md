@@ -49,13 +49,13 @@ requested route (slug `loyalty-member/view/report`, canonical `List/Loyalty Memb
 `window.__la_probe_route` still works. If the probe returns **HF-E0**, nothing else was measured: the page did not render.
 Islands and the counter mount late: wait for the skeleton to leave and re-probe before treating it as a crash. Open every
 screenshot and say what you see. (5) Run `scripts/after_check.sh <evidence-dir> <app-repo> <first-lane-commit-sha>
-[--profile desk|touch] [--no-before]` (point it at the APP worktree). It exits 1 on: identical before/after bytes, a before file
+[--profile desk|touch] [--no-before] --strict` (point it at the APP worktree). It exits 1 on: identical before/after bytes, a before file
 newer than the lane's first commit, a `-scrolled` twin, a dirty tree, a missing `fingerprint-diff.txt`; **and** missing matrix
 cells, any two byte-identical PNGs, a dark shot whose probe is missing or says `theme.dark_applied:false` (touch: also
 `prefers_dark:false`), a probe with HF-E0 / `route.match:false` / `expect_missing`, no focus capture at the judging width, and
 `meta.json` missing, dirty, with pending patches, stale doctypes, stale assets, or an `app_head` not in the branch. `--no-before`
-(touch profile or `new_surface:true` only) skips the before/after pairing rules and nothing else. `--lenient` only warns
-(migration aid, not accepted as evidence). A lane cannot claim done while it refuses.
+(touch profile or `new_surface:true` only) skips the before/after pairing rules and nothing else. Run it with `--strict` (opt-in until the
+switch-over date in STEWARD.md; without the flag the new rules only warn, and a set that only warns is not accepted as evidence). A lane cannot claim done while it refuses.
 
 ## 2. Critique structure (write it before scoring)
 

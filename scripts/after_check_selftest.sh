@@ -88,10 +88,11 @@ fresh mkdesk; echo x >"$t/repo/dirty"; run "dirty app tree" 1 "dirty tree" "$t/e
 # ---- lenient (--lenient): same bad sets pass with warnings, exit 0 ----
 fresh mktouch; rm "$t/e/meta.json" "$t/e/counter-home-390-dark.png"; cp "$t/e/counter-home-1440.png" "$t/e/counter-dup-1440.png"
 run "lenient: strict-only problems warn, exit 0" 0 "WARN\(lenient\): meta.json missing" "$t/e" --lenient --profile touch --no-before
-run "lenient: summary names the switch-over" 0 "would be REFUSED without --lenient" "$t/e" --lenient --profile touch --no-before
+run "lenient: summary names the switch-over" 0 "would be REFUSED with --strict" "$t/e" --lenient --profile touch --no-before
 fresh mkdesk; run "lenient: a complete set has no warnings" 0 "^after_check OK \(1 pairs\)$" "$t/e" --lenient
-fresh mkdesk; bash "$ac" "$t/e" "$t/repo" "$first" >/dev/null 2>&1 && { pass=$((pass+1)); echo "ok   default strict passes a clean set"; } || { bad=$((bad+1)); echo "FAIL default strict clean"; }
-fresh mktouch; rm "$t/e/meta.json"; bash "$ac" "$t/e" "$t/repo" "$first" --no-before >/dev/null 2>&1 && { bad=$((bad+1)); echo "FAIL env strict should refuse"; } || { pass=$((pass+1)); echo "ok   default refuses a bad set"; }
+fresh mkdesk; bash "$ac" "$t/e" "$t/repo" "$first" >/dev/null 2>&1 && { pass=$((pass+1)); echo "ok   default (non-strict) passes a clean set"; } || { bad=$((bad+1)); echo "FAIL default strict clean"; }
+fresh mktouch; rm "$t/e/meta.json"; bash "$ac" "$t/e" "$t/repo" "$first" --no-before >/dev/null 2>&1 && { pass=$((pass+1)); echo "ok   default (non-strict) only warns on a bad set"; } || { bad=$((bad+1)); echo "FAIL default should only warn"; }
+AFTER_CHECK_STRICT=1 bash "$ac" "$t/e" "$t/repo" "$first" --no-before >/dev/null 2>&1 && { bad=$((bad+1)); echo "FAIL env strict should refuse"; } || { pass=$((pass+1)); echo "ok   AFTER_CHECK_STRICT=1 refuses a bad set"; }
 run "bad flag" 2 "unknown flag" "$t/e" --nope
 
 echo "after_check selftest: $pass passed, $bad failed"

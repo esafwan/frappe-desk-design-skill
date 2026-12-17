@@ -6,19 +6,19 @@
 # identical to its unscrolled twin; a dirty <app-repo> (git status --porcelain; point it at the APP worktree, never the workspace
 # repo: evidence files make that one dirty on purpose); missing fingerprint-diff.txt.
 #
-# Probe-gaps rules (default ON; --lenient or AFTER_CHECK_STRICT=0 downgrades them to warnings) (PROGRAM.md standing checks 5-8, specs/probe-gaps-spec.md section C1):
+# Probe-gaps rules (opt-in behind --strict or AFTER_CHECK_STRICT=1 until the switch-over date in docs/ui-program/STEWARD.md; without it they only print WARN(lenient)) (PROGRAM.md standing checks 5-8, specs/probe-gaps-spec.md section C1):
 #   missing cells (desk: 1440/1024/390 light + 1440 dark; touch: 1440/1024/390 light + 1024 and 390 dark), byte-identical PNGs,
 #   dark shot not dark (probe JSON missing / theme.dark_applied false / touch prefers_dark false), probe HF-E0 / route.match false /
 #   expect_missing, missing focus capture at the judging width, and capture integrity from meta.json (bench_state.sh output:
 #   clean app tree, no pending patches, no stale doctypes, assets built, app_head still in the app repo's history).
-# With --lenient those rules still run but only print `WARN(strict): ...` and never change the exit code (migration aid).
+# Without --strict those rules still run but only print `WARN(lenient): ...` and never change the exit code (migration aid).
 #
 # --profile: desk | touch. Absent -> meta.json .profile, else auto (touch when the evidence path contains counter, public, guest or
 #   customer-app). --no-before: allowed only for touch or meta.json "new_surface": true; skips the before/after pairing rules and
 #   nothing else (fingerprint-diff.txt is then required only for desk).
 # Pairs: before<sfx> / after<sfx> (e.g. before-1440.png / after-1440.png, before-1440-scrolled.png / after-1440-scrolled.png).
 set -u
-STRICT_DEFAULT=1         # spec: refuse by default; --lenient (or AFTER_CHECK_STRICT=0) only warns
+STRICT_DEFAULT=0         # 2026-12-17: strict is opt-in (--strict) until the switch-over date in STEWARD.md, then flip this to 1
 ev=""; repo=""; first=""; profile=""; nobefore=0; strict=${AFTER_CHECK_STRICT:-$STRICT_DEFAULT}
 pos=()
 while [ $# -gt 0 ]; do
@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
 		*) pos+=("$1"); shift;;
 	esac
 done
-[ ${#pos[@]} -eq 3 ] || { echo "usage: after_check.sh <evidence-dir> <app-repo> <first-commit-sha> [--profile desk|touch] [--no-before] [--lenient]" >&2; exit 2; }
+[ ${#pos[@]} -eq 3 ] || { echo "usage: after_check.sh <evidence-dir> <app-repo> <first-commit-sha> [--profile desk|touch] [--no-before] [--strict]" >&2; exit 2; }
 ev=${pos[0]}; repo=${pos[1]}; first=${pos[2]}
 case $profile in ""|desk|touch) ;; *) echo "bad --profile $profile" >&2; exit 2;; esac
 fail=0; warns=0
@@ -166,6 +166,6 @@ fi
 
 if [ $fail -eq 0 ]; then
 	echo "after_check OK ($n pairs$([ "$nobefore" = 1 ] && echo ", no-before"))"
-	[ $warns -gt 0 ] && echo "after_check: $warns strict warning(s): this set would be REFUSED without --lenient."
+	[ $warns -gt 0 ] && echo "after_check: $warns strict warning(s): this set would be REFUSED with --strict (strict becomes the default at the switch-over date)."
 fi
 exit $fail
