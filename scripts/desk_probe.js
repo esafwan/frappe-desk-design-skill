@@ -424,6 +424,7 @@
 	const tokenNames = new Set();
 	const scan = (rules) => [...(rules || [])].forEach((r) => {
 		if (r.cssRules && !r.selectorText) { try { scan(r.cssRules); } catch (e) { /* cross-origin */ } }
+		if (r.styleSheet) { try { scan(r.styleSheet.cssRules); } catch (e) { /* cross-origin */ } } // @import (la-tokens.css imports la_foundation.css, where the --la-* tokens live)
 		if (r.selectorText && /:root|\[data-theme/.test(r.selectorText)) [...r.style].forEach((p) => p.startsWith("--") && tokenNames.add(p));
 	});
 	[...document.styleSheets].forEach((ss) => { try { scan(ss.cssRules); } catch (e) { /* cross-origin */ } });
