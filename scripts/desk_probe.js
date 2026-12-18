@@ -122,7 +122,15 @@
 	const owned = all(main, "[class*='la-'], .frappe-control[data-fieldtype='HTML'] *, [style]")
 		.filter((n) => n.closest && (n.closest("[class*='la-'], .frappe-control[data-fieldtype='HTML']") || n.getRootNode() instanceof ShadowRoot));
 	const styled = owned.filter((n) => n.hasAttribute("style") && /(color|background|padding|margin|font|border|width|height|gap)\s*:/i.test(n.getAttribute("style")));
-	const rawColor = styled.filter((n) => /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i.test(n.getAttribute("style")));
+	// HF-C1 allow-rule (documented false positive): Frappe's own Number Card island paints the card's stored `color` (a hex on the stock
+	// Number Card record: Users #29CD42, Error Logs / Failed Scheduled Jobs #CB2929, ...) as an inline `color: rgb(..)` on the big value
+	// (`.text-3xl-semibold`, nothing else in the style) inside `.frappe-island-root`. That is stock markup on stock records (Users, System and
+	// Website workspaces), not Happiol styling; a Happiol card never sets `color` (pinned by test_number_card_no_color_pure), so it never needs this.
+	// Counted apart as `raw_colors_stock_card`, never silently dropped. Any other inline raw colour still fails.
+	const inIsland = (n) => { for (let e = n; e; e = e.parentElement || (e.getRootNode() instanceof ShadowRoot ? e.getRootNode().host : null)) if (e.matches && e.matches(".frappe-island-root")) return true; return false; };
+	const stockCardColor = (n) => /^\s*color\s*:\s*[^;]+;?\s*$/i.test(n.getAttribute("style")) && n.matches(".text-3xl-semibold") && inIsland(n);
+	const rawColorAll = styled.filter((n) => /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i.test(n.getAttribute("style")));
+	const rawColor = rawColorAll.filter((n) => !stockCardColor(n));
 
 	// Accessibility
 	const interactive = all(main.closest("body") || document, "button, a[href], input:not([type=hidden]), select, textarea, [role=button]").filter(visible);
@@ -495,7 +503,8 @@
 		rail_width: (() => { const r = first(".layout-side-section, .form-sidebar, .list-sidebar"); return r ? Math.round(rect(r).width) : 0; })(),
 		// height of the first body row of a list or report grid (header and filter rows excluded); null when no grid
 		row_height: (() => { const r = first(".list-row-container:not(:has(.list-row-head)), .dt-row:not(.dt-row-header):not(.dt-row-filter)"); return r ? Math.round(rect(r).height) : null; })(),
-		section_card: box(".form-section.card-section, .form-section:not(.empty-section)"),
+		// the first CARD section: a cardless summary band (the Overview band: no border, no padding) is skipped, so a form that opens with one still fingerprints its real card; when none is carded the first candidate stands
+		section_card: (() => { const c = all(document, ".form-section.card-section, .form-section:not(.empty-section)").filter(visible); const carded = c.find((n) => { const s = getComputedStyle(n); return parseFloat(s.borderTopWidth) > 0 || parseFloat(s.paddingTop) > 0; }); const n = carded || c[0]; if (!n) return null; const s = getComputedStyle(n); return { radius: px(s.borderTopLeftRadius), pad: px(s.paddingTop) + "/" + px(s.paddingLeft), border: px(s.borderTopWidth), shadow: s.boxShadow !== "none" }; })(),
 		cards: { frappe_card: box(".frappe-card"), widget: box(".widget"), number_card: box(".number-widget-box"), la_card: box(".la-card"), la_kpi: box(".la-kpi") },
 	};
 
@@ -573,7 +582,7 @@
 		primary_buttons: primaries.length, primary_labels: sample(primaries, (b) => b.innerText.trim()),
 		widgets: widgets.length, empty_widgets: emptyWidgets.length, empty_widget_samples: sample(emptyWidgets, label),
 		inline_styles: styled.length, inline_style_samples: sample(styled, (n) => label(n) + " | " + n.getAttribute("style").slice(0, 80)),
-		raw_colors: rawColor.length,
+		raw_colors: rawColor.length, raw_colors_stock_card: rawColorAll.length - rawColor.length,
 		unlabeled_controls: unlabeled.length, unlabeled_samples: sample(unlabeled, (n) => n.outerHTML.slice(0, 100)),
 		small_targets: small.length, small_target_samples: sample(small, (n) => n.tagName + " " + label(n)),
 		enum_like_text: [...textHits],

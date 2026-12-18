@@ -76,6 +76,20 @@ const run = async (p, html, w = 1440, h = 900) => { await p.setViewportSize({ wi
 	assert.deepEqual(g.hard_fails, [], "clean screen has no hard fails: " + JSON.stringify(g.hard_fails));
 	assert.equal(g.tokens.drift, 0);
 
+	// HF-C1 allow-rule: a stock Number Card paints its stored colour inline on the big value inside .frappe-island-root: counted apart, not a fail.
+	// Any other inline raw colour (outside the island, on another element, or beside other declarations) still fails.
+	const CARD = (cls, style, island = true) => `<div class="${island ? "frappe-island-root" : "plain-root"}"><div class="${cls}" style="${style}">12</div></div>`;
+	await run(p, GOOD.replace("</div></div>", CARD("relative flex text-3xl-semibold", "color: rgb(203, 41, 41);") + "</div></div>")); // appended inside .layout-main-section
+	let st = await p.evaluate(probe);
+	assert.equal(st.raw_colors, 0, "stock card colour is allowed"); assert.equal(st.raw_colors_stock_card, 1);
+	assert.ok(!st.hard_fails.some((f) => f.startsWith("HF-C1 raw")), "no HF-C1 raw colour for a stock card");
+	for (const [cls, style, island] of [["relative text-3xl-semibold", "color: rgb(203, 41, 41); padding: 4px;", true], ["relative text-3xl-semibold", "color: rgb(203, 41, 41);", false], ["la-x", "color: rgb(203, 41, 41);", true]]) {
+		await run(p, GOOD.replace("</div></div>", CARD(cls, style, island) + "</div></div>"));
+		st = await p.evaluate(probe);
+		assert.equal(st.raw_colors, 1, "still fails: " + cls + " | " + style + " | island=" + island); assert.equal(st.raw_colors_stock_card, 0);
+		assert.ok(st.hard_fails.some((f) => f.startsWith("HF-C1 raw colour")), "HF-C1 raw colour reported");
+	}
+
 	// v16 selectors (A1): title_size, primary_pos, row_height, rail_width, page_type must be measured, not null.
 	await run(p, V16_LIST);
 	const v = (await p.evaluate(probe)).fingerprint;
