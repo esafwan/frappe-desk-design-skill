@@ -143,6 +143,7 @@ stock Frappe class selector. Format: `references/templates.md` §5.
 
 - Whole-desk look (tokens, Quiet Ledger, anti-slop rg checks, fonts, contrast, shadow-root limits): `references/desk-theme-css.md`.
 - Rail/dock and sidebar (Floating default, first-paint reserve, Flow hidden, sidebar JSON, active-row hook): `references/desk-sidebar-rail.md`.
+- Any form (fill the form worksheet first, then DOM map, tokens, build path, checklist): `references/desk-form-design.md`.
 - Hard rules: change tokens before selectors; probe every selector on the live DOM first; never hand-edit generated
   `la-tokens.css` / `la_foundation.css` / `la-theme-tokens.css` (edit `la_tokens.json` or `gen-tokens.mjs`, regenerate);
   accent only on primary button, links, focus ring, checkbox/radio.
@@ -153,6 +154,7 @@ stock Frappe class selector. Format: `references/templates.md` §5.
 |------|-----------|
 | `references/desk-theme-css.md` | Any global desk CSS or token change, theme work, anti-slop check |
 | `references/desk-sidebar-rail.md` | Any dock/rail, sidebar row, sidebar JSON or active-row change |
+| `references/desk-form-design.md` | Designing or styling ANY form (DocType, Single settings, dialog, web form, island, grid): worksheet + brief, DOM map, tokens, build path, checklist |
 | `references/process.md` | Capturing screenshots, scoring, measuring each axis, iterating |
 | `references/surface-rules.md` | Planning any specific surface's IA/layout |
 | `references/decision-tree.md` | Choosing the build path, extension points per rung |
