@@ -4,7 +4,7 @@ For: changing the left rail (`.dock`), the sidebar, its rows, or its active stat
 Follow in order. STOP = ask the coordinator.
 
 Sources (verified 2026-12-18):
-- Plan: workspace `docs/ui-program/specs/desk-rail.md` (note: it names the patch `happiol.patches.v1.dock_floating_default`; the real path is `v0_x`, see below).
+- Plan: workspace `docs/ui-program/specs/desk-rail.md` (note: it names the patch `happiol.patches.v1.dock_floating_default`; WRONG, the real path is `happiol/patches/v0_x/dock_floating_default.py`, see below).
 - Code: commits `612ee108f` (feature), `47a3a5097` (test scripts), merged into `ui/program` as `36537f7c7`; worktree `worktrees/happiol-ui`.
 - Frappe: `~/frappe/masters/v16/apps/frappe/frappe/public/js/frappe/ui/sidebar/{dock.js,sidebar.js}`, `public/scss/desk/dock.scss`.
 

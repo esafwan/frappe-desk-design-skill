@@ -124,7 +124,7 @@ DO:
 - Near-white neutral surfaces: canvas `#F7F8F8`, cards `#FFFFFF`; dark canvas `#141516`, card `#1B1D1F`. (Values live in `la_tokens.json` `theme`; never paste hex into a sheet.)
 - Sidebar active row: neutral grey fill `--la-active-bg`, `--heading-color` text, weight 500.
 - Active form tab: 2px `--heading-color` underline (neutral).
-- Chart palette (tokens `--la-chart-1..6`: Pine, slate, sage, saffron, plum, rose). Series order: Pine, sage, saffron, plum, slate (= tokens 1, 3, 4, 5, 2). Note: the spec file lists an older chart set (Pine/Slate/Ochre/Plum/Teal-gray); the sheet comment in `la-character.css` is newer. If they disagree on your branch, STOP and ask.
+- Chart palette (tokens `--la-chart-1..6`: Pine, slate, sage, saffron, plum, rose). Series order: Pine, sage, saffron, plum, slate (= tokens 1, 3, 4, 5, 2). Hex values: light #0E6E66, #2F4367, #6D9051, #CB800D, #A1539E, #8E2433; the spec (rev 3) now matches the sheet. Token source is `la_tokens.json` (`theme` section) -> generated `la-theme-tokens.css`; never hand-edit the generated file.
 - Radius: controls 8px, cards 14px, modals 18px, full only on pills and avatars. Controls 32px, list rows 40px.
 
 DON'T:
@@ -135,7 +135,7 @@ DON'T:
 - No centered workspace headings.
 
 ### Anti-slop checks (run on the sheet; any hit fails)
-`tools/ui-program/theme_checks.sh` is named in the sheet header but did NOT exist in any worktree at 2026-12-18 (UNVERIFIED / planned). Until it lands, run:
+`tools/ui-program/theme_checks.sh` exists on `ui/program` (since ceed9c614; verified 2026-12-18). Run it first: `tools/ui-program/theme_checks.sh` (static), `--evidence DIR` (gate a `theme_capture.cjs` output), `--live` (computed styles on the five reference screens, needs a slot lease). It prints PASS/FAIL per check and exits 1 on any fail. The manual equivalents are:
 
 ```sh
 S=happiol/public/css/la-character.css
@@ -150,6 +150,9 @@ rg -nP '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]' $S     # must be empty (emoji)
 rg -n 'text-transform:\s*uppercase' $S                 # list/report header cells only
 ```
 Then the computed-style checks from the spec table (top border 0 on `.widget`, active row grey with R/G/B within 6, etc.) on the five reference screens.
+
+### Muted text
+`--text-light` (#6A7078 light, #8B9199 dark) and `--ink-gray-4/5` (#656C74 / #60676F light) were darkened for AA; the older spec values (#7A8088, #868C94) are wrong now. Logo is the neutral `public/images/la-mark.svg`.
 
 ### Fonts
 - Self-host woff2 in `happiol/public/fonts/` with `OFL.txt` (SIL OFL, from vercel/geist-font). `@font-face { font-display: swap; }`.
