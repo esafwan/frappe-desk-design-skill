@@ -5,7 +5,8 @@ Skill: the product-design method for every Happiol (Frappe v16) desk surface. En
 
 - `references/` - process and scoring, surface rules, build-path decision tree, central component architecture
   (investigated against the happiol app), templates (verdict, evidence, review, worker brief, escalation),
-  anti-patterns, benchmark notes, copy rules.
+  anti-patterns, benchmark notes, copy rules; `desk-theme-css.md` (global desk tokens and the Quiet Ledger theme)
+  and `desk-sidebar-rail.md` (Floating dock default, sidebar reserve, Flow, sidebar JSON, active row).
 - `scripts/desk_probe.js` - in-page measurement of a live desk screen, including the standing-check hard fails (HF-S5 = largest CLS session window after `window.__la_probe_since`, desk-frame shifts apart as `perf.cls_shell`)
   (scroll/overflow, lack of design, token drift) and a layout fingerprint; `scripts/fingerprint_diff.cjs` compares
   fingerprints of one page type against its baseline; `scripts/probe_selftest.cjs` checks both

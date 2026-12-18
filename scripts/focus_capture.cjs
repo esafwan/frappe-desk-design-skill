@@ -16,6 +16,8 @@ const IN_PAGE = `(() => {
 	const deep = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
 	const parentOf = (n) => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
 	const root = (() => {
+		// a modal sheet/dialog is open: keyboard focus belongs to it (it sits outside #app), so it is the screen root for this check
+		const dlg = [...document.querySelectorAll('[role=dialog][aria-modal=true], [role=dialog], dialog[open]')].filter(visible).sort((a, b) => area(b) - area(a))[0]; if (dlg) return dlg;
 		const lm = [...document.querySelectorAll(".layout-main-section")].filter(visible).sort((a, b) => area(b) - area(a))[0]; if (lm) return lm;
 		const app = document.querySelector("#app"); if (app && visible(app) && [...app.children].some(visible)) return app;
 		for (const sel of ["main.la-guest__card", ".la-guest__card", ".page-content-wrapper"]) { const n = [...document.querySelectorAll(sel)].filter(visible)[0]; if (n) return n; }

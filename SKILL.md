@@ -139,10 +139,20 @@ Escalate on: design ambiguity, any rubric axis that cannot reach 3 within the ch
 REJECT twice, a blocker > 10 minutes, a need for a new token or a new shared component, any change to a
 stock Frappe class selector. Format: `references/templates.md` §5.
 
+## Global desk theme and sidebar (load the reference before touching either)
+
+- Whole-desk look (tokens, Quiet Ledger, anti-slop rg checks, fonts, contrast, shadow-root limits): `references/desk-theme-css.md`.
+- Rail/dock and sidebar (Floating default, first-paint reserve, Flow hidden, sidebar JSON, active-row hook): `references/desk-sidebar-rail.md`.
+- Hard rules: change tokens before selectors; probe every selector on the live DOM first; never hand-edit generated
+  `la-tokens.css` / `la_foundation.css` / `la-theme-tokens.css` (edit `la_tokens.json` or `gen-tokens.mjs`, regenerate);
+  accent only on primary button, links, focus ring, checkbox/radio.
+
 ## References (load on demand)
 
 | File | Load when |
 |------|-----------|
+| `references/desk-theme-css.md` | Any global desk CSS or token change, theme work, anti-slop check |
+| `references/desk-sidebar-rail.md` | Any dock/rail, sidebar row, sidebar JSON or active-row change |
 | `references/process.md` | Capturing screenshots, scoring, measuring each axis, iterating |
 | `references/surface-rules.md` | Planning any specific surface's IA/layout |
 | `references/decision-tree.md` | Choosing the build path, extension points per rung |
