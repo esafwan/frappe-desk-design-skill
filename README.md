@@ -1,4 +1,4 @@
-# happiol-desk-design
+# frappe-desk-design
 
 Skill: the product-design method for every Happiol (Frappe v16) desk surface. Entry point: `SKILL.md`
 (process, rubric, decision tree, architecture summary); details load on demand from `references/`.

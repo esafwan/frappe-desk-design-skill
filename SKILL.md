@@ -1,9 +1,11 @@
 ---
-name: happiol-desk-design
-description: Product-designer method for planning, judging, architecting and verifying every Happiol (Frappe v16) desk surface - workspace, number cards, charts, shortcuts, list view, report view, form (tabs/sections/columns), dashboard, settings page, desk Page, Custom HTML Block, HTML field, Vue island, Studio page. Screenshot-first critique, a scored 15-axis rubric with a hard pass bar and scripted hard-fail standing checks (scroll/overflow, lack of design, layout consistency, token/style drift), IA and field-relevance rules, a build-path decision tree (native -> theme -> shared block/field component -> island -> Studio) and Happiol's one central component architecture. Use for any UI review, redesign plan, screen verdict, design spec, worker brief or before/after verification in the Happiol desk UI program. Keywords: happiol, desk design, UI review, verdict, rubric, IA, form layout, list view, workspace, custom html block, island, studio, design system, before/after.
+name: frappe-desk-design
+description: Product-designer method for planning, judging, architecting and verifying every Frappe v16 desk surface (worked example: the Happiol loyalty app) - workspace, number cards, charts, shortcuts, list view, report view, form (tabs/sections/columns), dashboard, settings page, desk Page, Custom HTML Block, HTML field, Vue island, Studio page. Screenshot-first critique, a scored 15-axis rubric with a hard pass bar and scripted hard-fail standing checks (scroll/overflow, lack of design, layout consistency, token/style drift), IA and field-relevance rules, a build-path decision tree (native -> theme -> shared block/field component -> island -> Studio) and a one-central-component architecture. Use for any UI review, redesign plan, screen verdict, design spec, worker brief or before/after verification in any Frappe desk UI program. Keywords: frappe, desk, desk design, UI review, verdict, rubric, IA, form layout, list view, workspace, custom html block, island, studio, design system, before/after.
 ---
 
-# Happiol desk design
+# Frappe desk design
+
+Generic method for any Frappe v16 app. "Happiol" (a loyalty app) is the worked example used in the references; swap in your own app, tokens and paths.
 
 The bar: a store owner who uses Stripe, Notion, Linear, Asana or Monday opens a Happiol screen and it feels
 calmer, clearer and faster than those. Default Frappe form/list/workspace look is a starting material, never
