@@ -25,7 +25,7 @@ Sonnet follows the brief and the checklists.
 3. **Score** - the 15-axis rubric below, plus the standing checks (hard fails). Write the before score. Every axis gets evidence (a region of the
    screenshot or a probe number), never an adjective alone.
 4. **IA plan** - field relevance triage (must / good / drop), grouping, ordering, tabs/sections/columns,
-   primary action, states. Surface rules: `references/surface-rules.md`.
+   primary action, states. Surface rules: `references/surface-rules.md`. Builder, config, settings or wizard screens: also run `references/config-builder-ux.md`.
 5. **Decide the build path** - decision tree below; architecture: `references/component-architecture.md`.
 6. **Build spec** - a Sonnet worker brief (`references/templates.md` §4): exact files, exact components,
    acceptance = target scores + probe thresholds + screenshots.
@@ -159,6 +159,7 @@ stock Frappe class selector. Format: `references/templates.md` §5.
 | `references/desk-form-design.md` | Designing or styling ANY form (DocType, Single settings, dialog, web form, island, grid): worksheet + brief, DOM map, tokens, build path, checklist |
 | `references/process.md` | Capturing screenshots, scoring, measuring each axis, iterating |
 | `references/surface-rules.md` | Planning any specific surface's IA/layout |
+| `references/config-builder-ux.md` | Judging builder / config / settings / wizard / gallery-to-builder screens: why-help, IA tiers, lifecycle, states, decision-readiness score + worksheet |
 | `references/decision-tree.md` | Choosing the build path, extension points per rung |
 | `references/component-architecture.md` | Any build at rung 2+, adding a shared component, closing gaps |
 | `references/templates.md` | Writing a verdict, evidence, review, worker brief or escalation |
